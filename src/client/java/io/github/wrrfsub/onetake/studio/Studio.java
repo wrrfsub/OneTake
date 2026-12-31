@@ -23,7 +23,7 @@ public final class Studio {
 	private static final long SECOND = 1_000_000_000L;
 	private static final long TERRAIN_PATIENCE_NANOS = 10 * SECOND;
 	private static final int TERRAIN_SETTLE_FRAMES = 5;
-	private static final long WORLD_PATIENCE_NANOS = SECOND / 2;
+	private static final long WORLD_PATIENCE_NANOS = 2 * SECOND;
 	private static final long WORLD_POLL_NANOS = 100_000;
 
 	public record Progress(int filmed, int total) {
@@ -136,14 +136,18 @@ public final class Studio {
 		take.index++;
 	}
 
-	/** Rendering can be faster than an integrated server, and creatures would jump if it fell behind. */
-	private static void waitForWorld(Minecraft minecraft) {
+	/**
+	 * Rendering can be faster than an integrated server, and creatures would jump if it fell behind. A world that stands
+	 * still for too long is left behind for the rest of the take.
+	 */
+	private void waitForWorld(Minecraft minecraft) {
 		MinecraftServer server = minecraft.getSingleplayerServer();
-		long deadline = System.nanoTime() + WORLD_PATIENCE_NANOS;
+		long start = System.nanoTime();
 
-		while (server != null && Util.getNanos() - server.getNextTickTime() > SECOND / SharedConstants.TICKS_PER_SECOND
-				&& System.nanoTime() < deadline) {
+		while (server != null && !take.worldStandsStill
+				&& Util.getNanos() - server.getNextTickTime() > SECOND / SharedConstants.TICKS_PER_SECOND) {
 			LockSupport.parkNanos(WORLD_POLL_NANOS);
+			take.worldStandsStill = System.nanoTime() - start > WORLD_PATIENCE_NANOS;
 		}
 	}
 
@@ -186,6 +190,7 @@ public final class Studio {
 		private final CompletableFuture<Report> done = new CompletableFuture<>();
 		private int index;
 		private boolean holding;
+		private boolean worldStandsStill;
 		private int missingChunks;
 		private int settledFrames;
 		private final long started;
