@@ -80,7 +80,7 @@ final class WorldPicture implements AutoCloseable {
 				area.width(), area.height(), usedWidth, -usedHeight, width, height);
 	}
 
-	/** The game leaves the sky transparent. Drawn like this on black, it keeps its colour. */
+	/** Drawn like this on black, parts of the world that are a bit transparent keep their colour. */
 	private static Object solid() {
 		try {
 			return RenderPipelines.class.getField("GUI_TEXTURED_PREMULTIPLIED_ALPHA").get(null);

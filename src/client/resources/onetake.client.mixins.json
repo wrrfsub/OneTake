@@ -11,6 +11,7 @@
 		"GameRendererMixin",
 		"HudMixin",
 		"IrisTimerMixin",
+		"LevelRendererMixin",
 		"MinecraftMixin"
 	],
 	"injectors": {
