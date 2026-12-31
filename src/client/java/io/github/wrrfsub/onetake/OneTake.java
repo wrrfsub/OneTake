@@ -71,6 +71,11 @@ public final class OneTake implements ClientModInitializer {
 	}
 
 	private void tick(Minecraft minecraft, KeyMapping key) {
+		if (editor.isRecording() && minecraft.player != null && !minecraft.isPaused()) {
+			editor.record(minecraft.player, key.getTranslatedKeyMessage());
+			openEditor |= !editor.isRecording();
+		}
+
 		while (key.consumeClick()) {
 			openEditor = true;
 		}
@@ -84,6 +89,10 @@ public final class OneTake implements ClientModInitializer {
 	private void open(Minecraft minecraft) {
 		if (minecraft.player == null) {
 			return;
+		}
+
+		if (editor.isRecording()) {
+			editor.finishRecording();
 		}
 
 		Optional<String> problem = Permission.filmingProblem(minecraft);

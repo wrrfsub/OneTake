@@ -49,6 +49,12 @@
 							"minimum": 10,
 							"maximum": 110,
 							"description": "Vertical field of view in degrees. 60 is normal, 30 to 40 looks like a long lens. Default 60."
+						},
+						"tilt": {
+							"type": "number",
+							"minimum": -180,
+							"maximum": 180,
+							"description": "How far the camera leans to the right in degrees, like a drone in a curve. Default 0, and rarely more than 15."
 						}
 					},
 					"required": [
@@ -100,6 +106,60 @@
 			"picture": {
 				"type": "string",
 				"description": "A picture file from the media folder that fades in over the middle of this shot, like a logo with a transparent background."
+			},
+			"title": {
+				"type": "string",
+				"maxLength": 80,
+				"description": "Big text in the middle of the picture. Under the logo if there is one. Looks best with a few words."
+			},
+			"subtitle": {
+				"type": "string",
+				"maxLength": 80,
+				"description": "Smaller text below the title, like a server address."
+			},
+			"world_speed": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 8,
+				"description": "How fast time goes by in the world, not for the camera. 0.25 is slow motion, 0 freezes everything while the camera moves, 4 makes creatures and water hurry. Only works in singleplayer. Default 1."
+			},
+			"shake": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 1,
+				"description": "Shakes the camera as if somebody held it. 0.2 feels alive, 0.6 is for action. Default 0."
+			},
+			"transition": {
+				"type": "string",
+				"enum": [
+					"cut",
+					"black",
+					"flash"
+				],
+				"description": "How this shot starts: a hard cut, through black, or with a white flash. Default cut. Use the others rarely, black for a new chapter and flash on a strong beat."
+			},
+			"cast": {
+				"type": "array",
+				"maxItems": 12,
+				"items": {
+					"type": "object",
+					"properties": {
+						"act": {
+							"type": "string",
+							"description": "Name of the act."
+						},
+						"start": {
+							"type": "number",
+							"minimum": 0,
+							"description": "Where in the act this shot starts, in seconds. To show the same moment from another angle, continue where the last shot stopped. Default 0."
+						}
+					},
+					"required": [
+						"act"
+					],
+					"additionalProperties": false
+				},
+				"description": "Players who move through this shot. Acts come from the act tool, or the player recorded them in the editor."
 			},
 			"force": {
 				"type": "boolean",

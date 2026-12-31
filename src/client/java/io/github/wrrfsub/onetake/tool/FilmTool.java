@@ -5,29 +5,40 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import io.github.wrrfsub.onetake.acting.Performance;
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.video.ContactSheet;
+import io.github.wrrfsub.onetake.video.Library;
 import io.github.wrrfsub.onetake.video.Take;
 
 final class FilmTool extends RecordTool<FilmTool.Input> {
 	record Input(String name, Integer place, List<View> keyframes, Double seconds, String easing, Double time, Double timeEnd,
-			Boolean clearWeather, Boolean showPlayer, String picture, Boolean force) {
+			Boolean clearWeather, Boolean showPlayer, String picture, String title, String subtitle, Double worldSpeed, Double shake,
+			String transition, List<Member> cast, Boolean force) {
 	}
 
+	record Member(String act, Double start) {
+	}
+
+	private final Library library;
 	private final Workspace workspace;
 	private final Production production;
 	private final Jobs jobs;
 
-	FilmTool(Workspace workspace, Production production, Jobs jobs) {
+	FilmTool(Library library, Workspace workspace, Production production, Jobs jobs) {
 		super("film", Input.class);
+		this.library = library;
 		this.workspace = workspace;
 		this.production = production;
 		this.jobs = jobs;
@@ -57,7 +68,7 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		});
 	}
 
-	private static Shot shot(Input input) {
+	private Shot shot(Input input) {
 		String name = Arguments.fileName("name", input.name());
 		double seconds = Arguments.number("seconds", input.seconds(), Shot.MIN_SECONDS, Shot.MAX_SECONDS);
 		Easing easing = Arguments.choice("easing", input.easing(), Easing.class, Easing.NONE);
@@ -70,7 +81,27 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		}
 
 		return new Shot(name, seconds, keys(views, seconds, easing), easing, time, timeEnd,
-				Arguments.flag(input.clearWeather(), true), Arguments.flag(input.showPlayer(), false), input.picture());
+				Arguments.flag(input.clearWeather(), true), Arguments.flag(input.showPlayer(), false), input.picture(), effects(input));
+	}
+
+	private Effects effects(Input input) {
+		List<Role> roles = new ArrayList<>();
+
+		if (input.cast() != null && !input.cast().isEmpty()) {
+			for (Member member : Arguments.list("cast", input.cast(), Effects.MAX_ROLES)) {
+				if (library.performance(member.act()).isEmpty()) {
+					throw new ToolException("There is no act called " + member.act() + ". Make it with the act tool, or let the player record one in the editor.");
+				}
+
+				roles.add(new Role(member.act(), Arguments.number("start", member.start(), 0, Performance.MAX_TICKS / Performance.TICKS_PER_SECOND, 0)));
+			}
+		}
+
+		return new Effects(
+				Arguments.number("world_speed", input.worldSpeed(), 0, Effects.MAX_SPEED, 1),
+				Arguments.number("shake", input.shake(), 0, 1, 0),
+				Arguments.choice("transition", input.transition(), Transition.class, Transition.CUT),
+				null, null, roles).withText(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()));
 	}
 
 	private static List<Key> keys(List<View> views, double seconds, Easing easing) {

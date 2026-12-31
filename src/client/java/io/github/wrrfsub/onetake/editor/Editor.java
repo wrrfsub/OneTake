@@ -18,6 +18,7 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -26,6 +27,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.github.wrrfsub.onetake.acting.Cast;
+import io.github.wrrfsub.onetake.acting.Recorder;
 import io.github.wrrfsub.onetake.camera.CameraPath;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.camera.Easing;
@@ -34,8 +37,10 @@ import io.github.wrrfsub.onetake.chat.Assistants;
 import io.github.wrrfsub.onetake.mcp.McpServer;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.studio.Studio;
@@ -86,6 +91,9 @@ public final class Editor {
 	private long noticeTime;
 	private Shot inspectedShot;
 	private List<String> pathProblems = List.of();
+	private Recorder recorder;
+	private String recordedShot;
+	private List<Role> rolesOfFirstShot = List.of();
 
 	public Editor(Workspace workspace, Library library, Production production, Jobs jobs, Assistants ai,
 			Supplier<Optional<McpServer.Guest>> guest) {
@@ -105,6 +113,8 @@ public final class Editor {
 		flying = true;
 		playing = false;
 		ai.startOver();
+		recorder = null;
+		rolesOfFirstShot = List.of();
 	}
 
 	void open(CameraPose player) {
@@ -129,6 +139,10 @@ public final class Editor {
 
 	Project project() {
 		return workspace.project();
+	}
+
+	Production production() {
+		return production;
 	}
 
 	Library library() {
@@ -273,7 +287,7 @@ public final class Editor {
 
 	CameraPose pose() {
 		Optional<Project.Moment> now = flying ? Optional.empty() : now();
-		return now.map(moment -> pathOf(moment.shot()).poseAt(moment.second() / moment.shot().seconds())).orElse(camera.pose());
+		return now.map(moment -> moment.shot().poseAt(pathOf(moment.shot()), moment.second())).orElse(camera.pose());
 	}
 
 	CameraPath pathOf(Shot shot) {
@@ -377,7 +391,7 @@ public final class Editor {
 		camera.moveTo(view);
 
 		if (insert(new Shot(project().freeName(), NEW_SHOT_SECONDS, List.of(new Key(0, Keyframe.of(view))), Easing.NONE,
-				null, null, true, false, null))) {
+				null, null, true, false, null, effectsOfNext()))) {
 			playhead += NEW_SHOT_SECONDS - 1.0 / project().size().fps();
 			flying = true;
 			addingKeyframes = true;
@@ -390,10 +404,128 @@ public final class Editor {
 		CameraPose view = pose();
 		List<Key> keys = Shot.steady(move.views(view, focusOf(view)), move.seconds(), Easing.BOTH);
 
-		if (insert(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, true, true, null))) {
+		if (insert(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, true, effectsOfNext().roles().isEmpty(), null, effectsOfNext()))) {
 			flying = false;
 			play();
 		}
+	}
+
+	/** Players that were recorded go on in the next shot, so it can show them from another side. */
+	private Effects effectsOfNext() {
+		return now().map(now -> Effects.NONE.withRoles(now.shot().effects().after(now.shot().seconds()).roles()))
+				.orElseGet(() -> Effects.NONE.withRoles(rolesOfFirstShot));
+	}
+
+	/** Everybody who is in the world at the playhead. */
+	void place(Cast cast) {
+		now().ifPresentOrElse(
+				now -> cast.show(library.cast(now.shot()), now.second() * now.shot().effects().speed()),
+				() -> cast.show(library.cast(rolesOfFirstShot), 0));
+	}
+
+	/** Starts to write down what the player does, until they open the editor again. */
+	void startRecording() {
+		pause();
+		recorder = new Recorder();
+		recordedShot = currentShot() < 0 ? null : project().shots().get(currentShot()).name();
+	}
+
+	public boolean isRecording() {
+		return recorder != null;
+	}
+
+	/**
+	 * Has to be called in every tick.
+	 *
+	 * @param stop name of the key that stops it
+	 */
+	public void record(LocalPlayer player, Component stop) {
+		recorder.record(player);
+		player.sendOverlayMessage(Component.translatable("onetake.editor.recording", String.format(Locale.ROOT, "%.1f", recorder.seconds()), stop));
+
+		if (recorder.isFull()) {
+			finishRecording();
+		}
+	}
+
+	/** Puts what was recorded into the shot that was selected before. */
+	public void finishRecording() {
+		Recorder finished = recorder;
+		recorder = null;
+
+		if (finished.isEmpty()) {
+			return;
+		}
+
+		String name = freePerformanceName();
+
+		try {
+			library.save(name, finished.finish());
+		} catch (IOException e) {
+			LOGGER.error("OneTake can't save what was recorded", e);
+			notify(Component.literal(String.valueOf(e.getMessage())));
+			return;
+		}
+
+		int shot = recordedShot == null ? -1 : project().indexOf(recordedShot);
+		notify(Component.translatable(shot < 0 ? "onetake.editor.recorded_first" : "onetake.editor.recorded", name));
+
+		if (shot >= 0) {
+			select(shot);
+			toggleRole(name);
+			seek(project().startOf(shot));
+			select(shot);
+		} else {
+			rolesOfFirstShot = List.of(new Role(name, 0));
+		}
+	}
+
+	private String freePerformanceName() {
+		int number = 1;
+
+		while (performances().contains("me-" + number)) {
+			number++;
+		}
+
+		return "me-" + number;
+	}
+
+	List<String> performances() {
+		try {
+			return library.allPerformances();
+		} catch (IOException e) {
+			LOGGER.error("OneTake can't list the performances", e);
+			return List.of();
+		}
+	}
+
+	boolean hasRole(String performance) {
+		List<Role> roles = currentShot() < 0 ? rolesOfFirstShot : project().shots().get(currentShot()).effects().roles();
+		return roles.stream().anyMatch(role -> role.performance().equals(performance));
+	}
+
+	/** Lets somebody into the current shot, or sends them out. */
+	void toggleRole(String performance) {
+		boolean leaves = hasRole(performance);
+		int shot = currentShot();
+
+		if (shot < 0) {
+			rolesOfFirstShot = changed(rolesOfFirstShot, performance, leaves);
+		} else {
+			changeShot(shot, old -> old.withShowPlayer(leaves && old.showPlayer())
+					.withEffects(old.effects().withRoles(changed(old.effects().roles(), performance, leaves))));
+		}
+	}
+
+	private static List<Role> changed(List<Role> roles, String performance, boolean leaves) {
+		List<Role> changed = new ArrayList<>(roles);
+		changed.removeIf(role -> role.performance().equals(performance));
+
+		if (!leaves && changed.size() < Effects.MAX_ROLES) {
+			changed.add(new Role(performance, 0));
+		}
+
+		return changed;
 	}
 
 	private static Vec3 focusOf(CameraPose view) {
@@ -486,11 +618,20 @@ public final class Editor {
 
 	/** The songs in the media folder. */
 	List<String> songs() {
+		return media("mp3|ogg|wav|flac|m4a|aac|opus");
+	}
+
+	/** The logos in the media folder. */
+	List<String> pictures() {
+		return media("png|jpg|jpeg|webp|gif|bmp");
+	}
+
+	private List<String> media(String endings) {
 		try {
 			return library.allMedia().stream()
-					.filter(name -> name.toLowerCase(Locale.ROOT).matches(".*\\.(mp3|ogg|wav|flac|m4a|aac|opus)")).toList();
+					.filter(name -> name.toLowerCase(Locale.ROOT).matches(".*\\.(" + endings + ")")).toList();
 		} catch (IOException e) {
-			LOGGER.error("OneTake can't list the music", e);
+			LOGGER.error("OneTake can't list the media folder", e);
 			return List.of();
 		}
 	}

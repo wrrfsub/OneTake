@@ -9,14 +9,15 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.IntConsumer;
 
+import javax.imageio.ImageIO;
+
+import io.github.wrrfsub.onetake.project.Fade;
+
 /**
  * Cuts clips and music to a finished video. The clips are encoded one after the other and joined at the end, because
  * decoding all of them at once takes more memory than many computers have left next to Minecraft.
  */
 public final class Montage {
-	private static final double PICTURE_WIDTH = 0.42;
-	private static final double PICTURE_DELAY = 0.4;
-	private static final double PICTURE_FADE = 0.6;
 	private static final int PREVIEW_WIDTH = 400;
 
 	/** @param start where in the file the music starts, in seconds */
@@ -54,7 +55,14 @@ public final class Montage {
 				end += clip.length();
 				int clipFrames = (int) Math.round(end * fps) - frames;
 				frames += clipFrames;
-				ffmpeg.run(cutArguments(clip, clipFrames, workspace.resolve(part)));
+				Optional<Path> card = Optional.empty();
+
+				if (clip.card().isPresent()) {
+					card = Optional.of(workspace.resolve(i + ".png"));
+					ImageIO.write(clip.card().get(), "png", card.get().toFile());
+				}
+
+				ffmpeg.run(cutArguments(clip, card, clipFrames, workspace.resolve(part)));
 				parts.add("file '" + part + "'");
 				cut.accept(i + 1);
 			}
@@ -77,9 +85,9 @@ public final class Montage {
 		return ffmpeg.read(List.of("-i", video.toString(), "-vf", filter, "-frames:v", "1", "-q:v", "4", "-f", "mjpeg", "-"));
 	}
 
-	private List<String> cutArguments(Clip clip, int frames, Path output) {
+	private List<String> cutArguments(Clip clip, Optional<Path> card, int frames, Path output) {
 		List<String> arguments = new ArrayList<>(List.of("-i", clip.take().toString()));
-		clip.picture().ifPresent(picture -> arguments.addAll(List.of("-loop", "1", "-framerate", String.valueOf(fps), "-i", picture.toString())));
+		card.ifPresent(picture -> arguments.addAll(List.of("-loop", "1", "-framerate", String.valueOf(fps), "-i", picture.toString())));
 		arguments.addAll(List.of("-filter_complex", filter(clip, (double) frames / fps), "-map", "[out]", "-frames:v", String.valueOf(frames)));
 		arguments.addAll(ffmpeg.finishedOptions());
 		arguments.addAll(Color.TAGS);
@@ -92,22 +100,19 @@ public final class Montage {
 				"[0:v]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,setsar=1",
 				fps, width, height, width, height));
 
-		if (clip.picture().isPresent()) {
+		if (clip.card().isPresent()) {
 			filter.append(String.format(Locale.ROOT,
-					"[video];[1:v]format=rgba,scale=%d:-2:flags=lanczos,fade=in:st=%s:d=%s:alpha=1[picture];"
-							+ "[video][picture]overlay=(W-w)/2:(H-h)/2",
-					Math.round(width * PICTURE_WIDTH), number(PICTURE_DELAY), number(PICTURE_FADE)));
+					"[video];[1:v]format=rgba,fade=in:st=%s:d=%s:alpha=1,fade=out:st=%s:d=%s:alpha=1[card];[video][card]overlay",
+					number(Card.DELAY), number(Card.FADE), number(Math.max(0, length - Card.FADE)), number(Card.FADE)));
 		}
 
-		if (clip.fadeIn() > 0) {
-			filter.append(",fade=in:st=0:d=").append(number(clip.fadeIn()));
-		}
-
-		if (clip.fadeOut() > 0) {
-			filter.append(",fade=out:st=").append(number(length - clip.fadeOut())).append(":d=").append(number(clip.fadeOut()));
-		}
-
+		filter.append(fade("in", clip.fadeIn(), 0)).append(fade("out", clip.fadeOut(), length - clip.fadeOut().seconds()));
 		return filter.append(",format=yuv420p[out]").toString();
+	}
+
+	private static String fade(String direction, Fade fade, double start) {
+		return fade.seconds() <= 0 ? ""
+				: String.format(Locale.ROOT, ",fade=%s:st=%s:d=%s:color=0x%06X", direction, number(start), number(fade.seconds()), fade.color());
 	}
 
 	private static List<String> joinArguments(Path list, Optional<Soundtrack> music, double seconds, Path output) {

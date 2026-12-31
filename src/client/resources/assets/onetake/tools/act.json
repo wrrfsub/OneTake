@@ -1,0 +1,63 @@
+{
+	"name": "act",
+	"title": "Let a player walk",
+	"description": "Makes an act: a player who walks, runs or sneaks from place to place. Put acts into the cast of shots to bring the world to life, from as many angles as you like. Nobody has to play it. The same name replaces the act.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"name": {
+				"type": "string",
+				"pattern": "^[a-z0-9_-]{1,40}$",
+				"description": "Name of the act."
+			},
+			"path": {
+				"type": "array",
+				"minItems": 1,
+				"maxItems": 40,
+				"items": {
+					"type": "array",
+					"items": {
+						"type": "number"
+					},
+					"minItems": 3,
+					"maxItems": 3
+				},
+				"description": "Places for the feet as [x, y, z]. They go straight from one to the next, climb single blocks and stay on the ground, but don't walk around walls. One place means standing there."
+			},
+			"gait": {
+				"type": "string",
+				"enum": [
+					"walk",
+					"sprint",
+					"sneak"
+				],
+				"description": "walk is 4.3 blocks per second, sprint 5.6, sneak 1.3. Default walk."
+			},
+			"fight": {
+				"type": "boolean",
+				"description": "Swing what they hold again and again. Default false."
+			},
+			"stay": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 60,
+				"description": "Seconds to stand still at the end. Default 1."
+			},
+			"skin": {
+				"type": "string",
+				"maxLength": 40,
+				"description": "Leave it out for the player's own skin. Any word gives one of the skins the game comes with, always the same for the same word."
+			}
+		},
+		"required": [
+			"name",
+			"path"
+		],
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": false,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

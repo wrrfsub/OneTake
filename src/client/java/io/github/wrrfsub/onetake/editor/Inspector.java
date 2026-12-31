@@ -19,8 +19,11 @@ import net.minecraft.util.Mth;
 
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
+import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 
 /** The settings of what is selected: a keyframe, a shot, or else the whole video. */
@@ -33,12 +36,13 @@ final class Inspector {
 	private static final double NARROWEST = 10;
 	private static final double WIDEST = 110;
 	private static final int PROBLEM_LINE = 15;
+	private static final int MAX_TEXT = 80;
 	private static final int HEADING = 24;
 	private static final int SCROLL_STEP = 40;
-	private static final List<VideoSize> SIZES = List.of(
-			new VideoSize(1920, 1080, 60), new VideoSize(2560, 1440, 60), new VideoSize(3840, 2160, 60),
-			new VideoSize(1920, 804, 60),
-			new VideoSize(1080, 1920, 60), new VideoSize(1080, 1080, 60));
+	private static final List<int[]> SIZES = List.of(
+			new int[] {1920, 1080}, new int[] {2560, 1440}, new int[] {3840, 2160},
+			new int[] {1920, 804},
+			new int[] {1080, 1920}, new int[] {1080, 1080});
 	private static final List<Integer> RATES = List.of(60, 30, 24);
 
 	/** @param widget or null for a heading */
@@ -51,7 +55,8 @@ final class Inspector {
 	private int scrolled;
 	private int overflow;
 
-	Inspector(Editor editor, Overlay overlay) {
+	/** @param openMedia shows the folder for logos to the player */
+	Inspector(Editor editor, Overlay overlay, Runnable openMedia) {
 		this.editor = editor;
 		this.overlay = overlay;
 		BooleanSupplier video = () -> editor.selectedShot() < 0;
@@ -63,8 +68,12 @@ final class Inspector {
 				(old, at) -> old.withKeyAt(editor.selectedKey(), at), seconds());
 		add(key, new NumberField(text("zoom"), () -> view().fov(), fov -> editor.dragShot(editor.selectedShot(), old -> {
 			Keyframe view = old.keys().get(editor.selectedKey()).view();
-			return old.withView(editor.selectedKey(), new Keyframe(view.position(), view.target(), (float) Math.clamp(fov, NARROWEST, WIDEST)));
+			return old.withView(editor.selectedKey(), view.withFov((float) Math.clamp(fov, NARROWEST, WIDEST)));
 		}), editor.workspace()::finishDrag, 0.5, Inspector::degrees).between(NARROWEST, WIDEST));
+
+		add(key, new NumberField(text("tilt"), () -> view().roll(), roll -> editor.dragShot(editor.selectedShot(), old ->
+				old.withView(editor.selectedKey(), old.keys().get(editor.selectedKey()).view().withRoll((float) Math.clamp(roll, -180, 180)))),
+				editor.workspace()::finishDrag, 0.5, Inspector::degrees));
 
 		heading(shot, () -> Component.literal(shot().name()));
 		number(shot, "length", 0.02, () -> shot().seconds(), (old, seconds) -> old.lasting(seconds), seconds());
@@ -83,12 +92,38 @@ final class Inspector {
 		add(shot, new Switch(text("weather"), () -> shot().clearWeather(), () -> change(old -> old.withClearWeather(!old.clearWeather()))));
 		add(shot, new Switch(text("player"), () -> shot().showPlayer(), () -> change(old -> old.withShowPlayer(!old.showPlayer()))));
 
+		heading(shot, () -> text("effects"));
+		add(shot, choice("transition", () -> transition(effects().transition()), menu -> {
+			for (Transition transition : Transition.values()) {
+				menu.choice(Component.literal(transition(transition)), "", effects().transition() == transition,
+						() -> change(old -> old.withEffects(old.effects().withTransition(transition))));
+			}
+		}));
+		effect(shot, "world_speed", 0.02, () -> effects().speed(), (old, speed) -> old.withSpeed(Math.clamp(speed, 0, Effects.MAX_SPEED)),
+				speed -> speed == 0 ? text("frozen").getString() : String.format(Locale.ROOT, "%.2fx", speed));
+		add(shot, new NumberField(text("shake"), () -> effects().shake(), shake -> drag(old -> old.withShake(Math.clamp(shake, 0, 1))),
+				editor.workspace()::finishDrag, 0.01, shake -> String.format(Locale.ROOT, "%.0f%%", shake * 100)).between(0, 1));
+		add(shot, new TextField(text("title_text"), () -> effects().title(), title -> drag(old -> old.withText(title, old.subtitle())),
+				editor.workspace()::finishDrag, MAX_TEXT));
+		add(shot, new TextField(text("subtitle_text"), () -> effects().subtitle(), subtitle -> drag(old -> old.withText(old.title(), subtitle)),
+				editor.workspace()::finishDrag, MAX_TEXT));
+		add(shot, choice("logo", () -> shot().picture() == null ? text("no_logo").getString() : shot().picture(), menu -> {
+			menu.choice(text("no_logo"), "", shot().picture() == null, () -> change(old -> old.withPicture(null)));
+
+			for (String picture : editor.pictures()) {
+				menu.choice(Component.literal(picture), "", picture.equals(shot().picture()), () -> change(old -> old.withPicture(picture)));
+			}
+
+			menu.divider().action(Icon.FOLDER, text("add_logo"), "", openMedia);
+		}));
+		effect(() -> shot.getAsBoolean() && !effects().roles().isEmpty(), "players_start", 0.02, () -> effects().roles().getFirst().start(),
+				Inspector::startingAt, seconds());
+
 		heading(video, () -> text("video"));
 		add(video, choice("size", () -> size().width() + " x " + size().height(), menu -> {
-			for (VideoSize size : SIZES) {
-				boolean chosen = size.width() == size().width() && size.height() == size().height();
-				menu.choice(text("size." + size.width() + "x" + size.height()), size.width() + " x " + size.height(), chosen,
-						() -> resize(size.width(), size.height(), size().fps()));
+			for (int[] size : SIZES) {
+				boolean chosen = size[0] == size().width() && size[1] == size().height();
+				menu.choice(text("size." + size[0] + "x" + size[1]), size[0] + " x " + size[1], chosen, () -> resize(size[0], size[1], size().fps()));
 			}
 		}));
 		add(video, choice("rate", () -> size().fps() + " fps", menu -> {
@@ -96,6 +131,8 @@ final class Inspector {
 				menu.choice(text("rate." + rate), rate + " fps", size().fps() == rate, () -> resize(size().width(), size().height(), rate));
 			}
 		}));
+		add(video, new Switch(text("motion_blur"), () -> size().motionBlur(), () -> editor.workspace().change(project ->
+				project.withSize(new VideoSize(size().width(), size().height(), size().fps(), !size().motionBlur())))));
 		projectNumber(video, "fade_in", project -> project.fadeIn(),
 				(project, value) -> project.withFades(Math.clamp(value, 0, LONGEST_FADE), project.fadeOut()));
 		projectNumber(video, "fade_out", project -> project.fadeOut(),
@@ -107,6 +144,8 @@ final class Inspector {
 		add(editor::isFlying, new NumberField(text("zoom"), () -> editor.camera().pose().fov(),
 				fov -> editor.camera().zoom((float) Math.clamp(fov, NARROWEST, WIDEST)), () -> { }, 0.5, Inspector::degrees)
 				.between(NARROWEST, WIDEST));
+		add(editor::isFlying, new NumberField(text("tilt"), () -> editor.camera().pose().roll(), editor.camera()::setRoll, () -> { }, 0.5,
+				Inspector::degrees));
 		add(editor::isFlying, new NumberField(text("speed"), () -> editor.camera().speed(), speed -> editor.camera().setSpeed(speed),
 				() -> { }, 0.05, speed -> String.format(Locale.ROOT, "%.1fx", speed)).between(0, FreeCamera.FASTEST));
 	}
@@ -218,6 +257,28 @@ final class Inspector {
 				editor.workspace()::finishDrag, step, format));
 	}
 
+	private void effect(BooleanSupplier visible, String name, double step, DoubleSupplier value, Change<Effects> change, DoubleFunction<String> format) {
+		number(visible, name, step, value, (old, number) -> old.withEffects(change.apply(old.effects(), number)), format);
+	}
+
+	private void drag(UnaryOperator<Effects> change) {
+		editor.dragShot(editor.selectedShot(), old -> old.withEffects(change.apply(old.effects())));
+	}
+
+	/** Moves everybody by the same time, so that they stay together. */
+	private static Effects startingAt(Effects effects, double start) {
+		double shift = Math.max(0, start) - effects.roles().getFirst().start();
+		return effects.withRoles(effects.roles().stream().map(role -> new Role(role.performance(), Math.max(0, role.start() + shift))).toList());
+	}
+
+	private static String transition(Transition transition) {
+		return text("transition." + transition.name().toLowerCase(Locale.ROOT)).getString();
+	}
+
+	private Effects effects() {
+		return shot().effects();
+	}
+
 	private void projectNumber(BooleanSupplier visible, String name, ToDoubleFunction<Project> value, Change<Project> change) {
 		add(visible, new NumberField(text(name), () -> value.applyAsDouble(editor.project()),
 				number -> editor.workspace().drag(old -> change.apply(old, number)),
@@ -251,7 +312,7 @@ final class Inspector {
 	}
 
 	private void resize(int width, int height, int fps) {
-		editor.workspace().change(project -> project.withSize(new VideoSize(width, height, fps)));
+		editor.workspace().change(project -> project.withSize(new VideoSize(width, height, fps, size().motionBlur())));
 	}
 
 	private Shot shot() {

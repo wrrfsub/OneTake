@@ -16,7 +16,7 @@ class CameraPoseTest {
 			"0, 5, 0, 0, -90",
 	})
 	void usesMinecraftAngles(double x, double y, double z, float yaw, float pitch) {
-		CameraPose pose = CameraPose.lookingAt(Vec3.ZERO, new Vec3(x, y, z), 70);
+		CameraPose pose = CameraPose.lookingAt(Vec3.ZERO, new Vec3(x, y, z), 70, 0);
 
 		assertEquals(yaw, pose.yaw(), 1.0E-4);
 		assertEquals(pitch, pose.pitch(), 1.0E-4);

@@ -128,8 +128,35 @@ class WorkspaceTest {
 		assertThrows(IllegalArgumentException.class, () -> whole.split(0.1, "b"));
 	}
 
+	@Test
+	void readsProjectsFromBeforeThereWereEffects() {
+		String shot = Json.GSON.toJson(shot("a", 4)).replaceFirst("\"effects\"", "\"unknown\"");
+
+		assertEquals(Effects.NONE, Json.GSON.fromJson(shot, Shot.class).effects());
+	}
+
+	@Test
+	void theSecondPartOfASplitShotContinuesTheFirst() {
+		Effects effects = new Effects(0.5, 0.3, Transition.FLASH, "Title", null, List.of(new Role("walk", 2)));
+		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, "b");
+
+		assertEquals(effects, parts.getFirst().effects());
+		assertEquals(new Effects(0.5, 0.3, Transition.CUT, null, null, List.of(new Role("walk", 4))), parts.getLast().effects());
+	}
+
+	@Test
+	void fadesBetweenShots() {
+		Project project = Project.EMPTY.with(shot("a", 4)).with(shot("b", 0.5).withEffects(Effects.NONE.withTransition(Transition.BLACK)))
+				.with(shot("c", 4).withEffects(Effects.NONE.withTransition(Transition.FLASH)));
+
+		assertEquals(new Fade(0.35, 0), project.fadeOutOf(0));
+		assertEquals(new Fade(0.25, 0), project.fadeInOf(1), "short shots fade faster");
+		assertEquals(0, project.fadeOutOf(1).seconds());
+		assertEquals(new Fade(0.3, 0xFFFFFF), project.fadeInOf(2));
+	}
+
 	private static Shot shot(String name, double seconds) {
-		return new Shot(name, seconds, List.of(key(0)), Easing.NONE, null, null, true, false, null);
+		return new Shot(name, seconds, List.of(key(0)), Easing.NONE, null, null, true, false, null, null);
 	}
 
 	private static Key key(double at) {

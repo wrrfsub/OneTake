@@ -23,6 +23,7 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
+import io.github.wrrfsub.onetake.acting.Cast;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.chat.Assistant;
 import io.github.wrrfsub.onetake.mcp.McpServer;
@@ -55,8 +56,10 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	private final Editor editor;
 	private final Overlay overlay = new Overlay();
 	private final WorldPicture picture = new WorldPicture();
+	private final CardPicture card;
 	private final MouseLock mouse = new MouseLock();
 	private final Atmosphere atmosphere;
+	private final Cast cast;
 	private final Set<KeyMapping> held = new HashSet<>();
 	private final Viewport viewport;
 	private final Timeline timeline;
@@ -78,6 +81,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	private final Button keyframe;
 	private final Button newShot;
 	private final Button moves;
+	private final Button players;
 	private final Button split;
 	private final Button duplicate;
 	private final Button delete;
@@ -97,9 +101,11 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		super(text("title"));
 		this.editor = editor;
 		this.atmosphere = new Atmosphere(Minecraft.getInstance().level);
-		this.viewport = new Viewport(editor, picture);
+		this.cast = new Cast(Minecraft.getInstance().level);
+		this.card = new CardPicture(editor.production());
+		this.viewport = new Viewport(editor, picture, card);
 		this.timeline = new Timeline(editor, overlay);
-		this.inspector = new Inspector(editor, overlay);
+		this.inspector = new Inspector(editor, overlay, () -> open(editor.library().media()));
 		this.chat = new ChatPanel(editor, this::send);
 		this.message = new TextBox(text("message"), text("message.hint"), this::sendMessage);
 		this.undo = button(Icon.UNDO, "undo", editor.workspace()::undo, "Ctrl+Z");
@@ -117,6 +123,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		this.keyframe = button(Icon.KEYFRAME, "keyframe", editor::setKeyframe, "K").labelled().explained(text("keyframe.explained"), "K");
 		this.newShot = button(Icon.PLUS, "new_shot", editor::addShot, "N").labelled().explained(text("new_shot.explained"), "N");
 		this.moves = button(Icon.ORBIT, "moves", this::openMoves, "").labelled().opening().explained(text("moves.explained"), "");
+		this.players = button(Icon.USERS, "players", this::openPlayers, "").labelled().opening().explained(text("players.explained"), "");
 		this.split = button(Icon.SCISSORS, "split", editor::split, "X");
 		this.duplicate = button(Icon.COPY, "duplicate", editor::duplicate, "Ctrl+D");
 		this.delete = button(Icon.TRASH, "delete", editor::delete, "Del");
@@ -163,9 +170,11 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		Studio.get().setMonitor(null);
 		editor.close();
 		picture.close();
+		card.close();
 
 		if (minecraft.level != null) {
 			atmosphere.close();
+			cast.close();
 		}
 
 		minecraft.resizeGui();
@@ -176,7 +185,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		List.of(viewport, timeline).forEach(this::addRenderableWidget);
 		inspector.widgets().forEach(this::addRenderableWidget);
 		List.of(undo, redo, videos, makeVideo, stopFilming, help, showChat, start, previousKey, play, nextKey, loop, keyframe, newShot,
-				moves, split, duplicate, delete, music, guides, fullPicture, chat, chooseAi, newChat, message, send).forEach(this::addRenderableWidget);
+				moves, players, split, duplicate, delete, music, guides, fullPicture, chat, chooseAi, newChat, message, send).forEach(this::addRenderableWidget);
 	}
 
 	private boolean showsChat() {
@@ -205,7 +214,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		int toolY = bottom + (TOOLBAR - Theme.ROW) / 2;
 		int playbackX = (width - 5 * Theme.ROW) / 2;
 		row(playbackX, toolY, start, previousKey, play, nextKey, loop);
-		row(14, toolY, keyframe, newShot, moves, split, duplicate, delete);
+		row(14, toolY, keyframe, newShot, moves, players, split, duplicate, delete);
 		List.of(split, duplicate, delete).forEach(button -> button.visible = delete.getRight() < playbackX - 8);
 		int endX = width - fullPicture.getWidth() - 10;
 		fullPicture.setPosition(endX, toolY);
@@ -246,6 +255,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		arrange();
 		boolean filming = Studio.get().isFilming();
 		picture.prepare(filming ? Studio.get().filmWidth() : pictureWidth(), filming ? Studio.get().filmHeight() : pictureHeight());
+		card.prepare(editor.now().map(Project.Moment::shot).orElse(null), pictureWidth(), pictureHeight());
 		double seconds = editor.advance();
 
 		if (wasFilming && !filming) {
@@ -255,6 +265,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		wasFilming = filming;
 
 		if (filming) {
+			cast.close();
 			return;
 		}
 
@@ -264,6 +275,11 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		if (Permission.filmingProblem(minecraft).isPresent()) {
 			onClose();
 		}
+	}
+
+	@Override
+	public void placeCast() {
+		editor.place(cast);
 	}
 
 	@Override
@@ -299,12 +315,12 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 				looking ? axis(options.keyJump, options.keyShift) : 0,
 				axis(options.keyUp, options.keyDown));
 
-		if (direction.lengthSqr() > 0) {
+		if (direction.lengthSqr() > 0 || held.contains(options.keyInventory) || held.contains(options.keyDrop)) {
 			editor.startFlying();
 		}
 
 		if (editor.isFlying()) {
-			editor.camera().fly(direction, held.contains(options.keySprint), seconds);
+			editor.camera().fly(direction, axis(options.keyInventory, options.keyDrop), held.contains(options.keySprint), seconds);
 		}
 	}
 
@@ -398,7 +414,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		stopFilming.visible = filming && !onlyPicture;
 		List.of(start, previousKey, play, nextKey, split, duplicate).forEach(button -> button.active = !empty && !filming);
 		play.show(editor.isPlaying() ? Icon.PAUSE : Icon.PLAY, text("play"));
-		List.of(newShot, keyframe, moves).forEach(button -> button.active = !filming);
+		List.of(newShot, keyframe, moves, players).forEach(button -> button.active = !filming);
 		delete.active = editor.selectedShot() >= 0;
 		music.show(Icon.MUSIC, project.music() == null ? text("music") : Component.literal(Paint.shorten(Type.TEXT, project.music(), 130)));
 		fullPicture.show(onlyPicture ? Icon.MINIMIZE : Icon.MAXIMIZE, text("full_picture"));
@@ -419,6 +435,28 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		}
 
 		overlay.open(menu);
+	}
+
+	private void openPlayers() {
+		Menu menu = new Menu().above(players.getX(), players.getY() - 6)
+				.action(Icon.RECORD, text("record_me"), "", this::recordPlayer);
+		List<String> performances = editor.performances();
+
+		if (!performances.isEmpty()) {
+			menu.divider().heading(text("players.heading"));
+			performances.forEach(name -> menu.choice(Component.literal(name), length(name), editor.hasRole(name), () -> editor.toggleRole(name)));
+		}
+
+		overlay.open(menu);
+	}
+
+	private String length(String performance) {
+		return editor.library().performance(performance).map(found -> String.format(Locale.ROOT, "%.0fs", found.seconds())).orElse("");
+	}
+
+	private void recordPlayer() {
+		editor.startRecording();
+		onClose();
 	}
 
 	private void openMusic() {
@@ -479,7 +517,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 	private void openHelp() {
 		Menu menu = new Menu().at(help.getX(), help.getBottom() + 6).heading(text("shortcuts"));
-		String[][] keys = {{"fly", "WASD"}, {"look", "Right mouse"}, {"fly_up", "Space / Shift"}, {"faster", "Scroll"}, {"keyframe", "K"},
+		String[][] keys = {{"fly", "WASD"}, {"look", "Right mouse"}, {"fly_up", "Space / Shift"}, {"faster", "Scroll"}, {"lean", "Q / E"}, {"keyframe", "K"},
 				{"new_shot", "N"}, {"play", "Space"}, {"split", "X"}, {"duplicate", "Ctrl+D"}, {"delete", "Del"}, {"frame_by_frame", "Left / Right"},
 				{"jump_keyframes", "Up / Down"}, {"loop", "L"}, {"guides", "G"}, {"full_picture", "F"}, {"toggle_chat", "C"}, {"write", "Enter"}};
 
@@ -535,7 +573,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 		boolean handled = super.mouseClicked(event, doubleClick);
 
-		if (getFocused() != message && !(getFocused() instanceof NumberField)) {
+		if (getFocused() != message && !(getFocused() instanceof NumberField) && !(getFocused() instanceof TextField)) {
 			setFocused(null);
 		}
 
@@ -612,6 +650,14 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 			return true;
 		}
 
+		if (getFocused() instanceof TextField) {
+			if (!getFocused().keyPressed(event)) {
+				setFocused(null);
+			}
+
+			return true;
+		}
+
 		if (getFocused() == message || getFocused() instanceof NumberField field && (field.isTyping() || event.isLeft() || event.isRight())) {
 			return getFocused().keyPressed(event);
 		}
@@ -667,7 +713,8 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 		Options options = minecraft.options;
 
-		for (KeyMapping mapping : new KeyMapping[] {options.keyUp, options.keyDown, options.keyLeft, options.keyRight, options.keySprint}) {
+		for (KeyMapping mapping : new KeyMapping[] {options.keyUp, options.keyDown, options.keyLeft, options.keyRight, options.keySprint,
+				options.keyInventory, options.keyDrop}) {
 			if (mapping.matches(event)) {
 				held.add(mapping);
 				return true;

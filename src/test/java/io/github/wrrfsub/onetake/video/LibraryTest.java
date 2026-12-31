@@ -50,12 +50,12 @@ class LibraryTest {
 
 		assertTrue(take.shows(shot("castle").withPicture("logo.png"), VideoSize.FULL_HD));
 		assertFalse(take.shows(shot("castle").lasting(5), VideoSize.FULL_HD));
-		assertFalse(take.shows(shot("castle"), new VideoSize(1080, 1920, 60)));
+		assertFalse(take.shows(shot("castle"), new VideoSize(1080, 1920, 60, false)));
 	}
 
 	private static Shot shot(String name) {
 		Keyframe view = new Keyframe(new Vec3(0.1, 70, 0), new Vec3(5, 65, 3.3), 60);
-		return new Shot(name, 4, List.of(new Key(0, view)), Easing.NONE, 6000.0, null, true, false, null);
+		return new Shot(name, 4, List.of(new Key(0, view)), Easing.NONE, 6000.0, null, true, false, null, null);
 	}
 
 	@ParameterizedTest

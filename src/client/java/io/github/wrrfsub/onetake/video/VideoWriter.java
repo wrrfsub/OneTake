@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -26,22 +27,29 @@ public final class VideoWriter implements FrameSink, AutoCloseable {
 	private final Path unfinished;
 	private final Path log;
 	private final TakeReview review;
+	private final int exposures;
 	private final Process ffmpeg;
 	private final WritableByteChannel input;
 	private final Semaphore slots = new Semaphore(MAX_WAITING_FRAMES);
 	private final ExecutorService encoder = Executors.newSingleThreadExecutor(
 			Thread.ofPlatform().daemon().name("OneTake encoder").factory());
 	private volatile IOException failure;
+	private int received;
 
-	public VideoWriter(Ffmpeg ffmpeg, Path file, Path log, int width, int height, int fps, TakeReview review) throws IOException {
+	/** @param exposures how many pictures are blended to each frame of the video */
+	public VideoWriter(Ffmpeg ffmpeg, Path file, Path log, int width, int height, int fps, int exposures, TakeReview review)
+			throws IOException {
 		this.file = file;
 		this.unfinished = file.resolveSibling(file.getFileName() + ".part");
 		this.log = log;
 		this.review = review;
+		this.exposures = exposures;
+		String blend = exposures == 1 ? "" : String.format(Locale.ROOT, "format=gbrp,tmix=frames=%1$d,select='eq(mod(n,%1$d),%2$d)',setpts=N/(%3$d*TB),",
+				exposures, exposures - 1, fps);
 
 		List<String> arguments = new ArrayList<>(List.of(
-				"-f", "rawvideo", "-pixel_format", "rgba", "-video_size", width + "x" + height, "-framerate", String.valueOf(fps),
-				"-i", "-", "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"));
+				"-f", "rawvideo", "-pixel_format", "rgba", "-video_size", width + "x" + height, "-framerate", String.valueOf(fps * exposures),
+				"-i", "-", "-vf", blend + "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", String.valueOf(fps)));
 		arguments.addAll(ffmpeg.rawOptions());
 		arguments.addAll(Color.TAGS);
 		arguments.addAll(List.of("-f", "mp4", unfinished.toString()));
@@ -94,7 +102,11 @@ public final class VideoWriter implements FrameSink, AutoCloseable {
 		try (image) {
 			if (failure == null) {
 				ByteBuffer pixels = image.getPixelBytes();
-				review.add(pixels);
+
+				if (received++ % exposures == 0) {
+					review.add(pixels);
+				}
+
 				input.write(pixels);
 			}
 		} catch (IOException e) {

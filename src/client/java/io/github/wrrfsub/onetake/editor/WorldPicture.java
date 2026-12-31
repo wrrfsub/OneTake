@@ -82,8 +82,12 @@ final class WorldPicture implements AutoCloseable {
 
 	/** Drawn like this on black, parts of the world that are a bit transparent keep their colour. */
 	private static Object solid() {
+		return pipeline("GUI_TEXTURED_PREMULTIPLIED_ALPHA");
+	}
+
+	static Object pipeline(String name) {
 		try {
-			return RenderPipelines.class.getField("GUI_TEXTURED_PREMULTIPLIED_ALPHA").get(null);
+			return RenderPipelines.class.getField(name).get(null);
 		} catch (ReflectiveOperationException e) {
 			throw new IllegalStateException("Can't draw the picture of the world", e);
 		}
@@ -98,7 +102,7 @@ final class WorldPicture implements AutoCloseable {
 		}
 	}
 
-	private static Object call(Object target, String name, Object... arguments) {
+	static Object call(Object target, String name, Object... arguments) {
 		boolean isStatic = target instanceof Class<?>;
 		Class<?> type = isStatic ? (Class<?>) target : target.getClass();
 		Method method = find(type, name, arguments.length);

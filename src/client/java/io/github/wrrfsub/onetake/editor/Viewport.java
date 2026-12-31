@@ -10,9 +10,12 @@ import net.minecraft.world.phys.Vec3;
 
 import io.github.wrrfsub.onetake.camera.CameraPath;
 import io.github.wrrfsub.onetake.camera.CameraPose;
+import io.github.wrrfsub.onetake.project.Fade;
 import io.github.wrrfsub.onetake.project.Key;
+import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.studio.Studio;
+import io.github.wrrfsub.onetake.video.Card;
 
 /** The live picture, with the path of the camera drawn into it. */
 final class Viewport extends AbstractWidget {
@@ -24,13 +27,15 @@ final class Viewport extends AbstractWidget {
 
 	private final Editor editor;
 	private final WorldPicture picture;
+	private final CardPicture card;
 	private boolean guides;
 	private int margin;
 
-	Viewport(Editor editor, WorldPicture picture) {
+	Viewport(Editor editor, WorldPicture picture, CardPicture card) {
 		super(0, 0, 0, 0, Component.translatable("onetake.editor.viewport"));
 		this.editor = editor;
 		this.picture = picture;
+		this.card = card;
 	}
 
 	void toggleGuides() {
@@ -59,6 +64,10 @@ final class Viewport extends AbstractWidget {
 		graphics.fill(getX(), getY(), getRight(), getBottom(), Theme.BACKGROUND);
 		picture.draw(graphics, frame);
 
+		if (!filming) {
+			editor.now().ifPresent(now -> drawEffects(graphics, frame, now));
+		}
+
 		if (guides) {
 			drawGuides(graphics, frame);
 		}
@@ -80,6 +89,25 @@ final class Viewport extends AbstractWidget {
 			int left = frame.x() + (frame.width() - hintWidth) / 2;
 			Paint.rounded(graphics, left, frame.bottom() - 52, hintWidth, 34, 17, 0xD0141418);
 			Paint.text(graphics, Type.TEXT, hint, left + 14, frame.bottom() - 35, Theme.TEXT);
+		}
+	}
+
+	/** What is added when the video is cut. While nothing plays, titles stay visible, so that the player can change them. */
+	private void drawEffects(GuiGraphicsExtractor graphics, Area frame, Project.Moment now) {
+		double seconds = now.shot().seconds();
+		card.draw(graphics, frame, editor.isPlaying() ? Card.opacityAt(now.second(), seconds) : 1);
+
+		if (!editor.isFlying()) {
+			Fade in = editor.project().fadeInOf(now.index());
+			Fade out = editor.project().fadeOutOf(now.index());
+			veil(graphics, frame, in, 1 - now.second() / in.seconds());
+			veil(graphics, frame, out, 1 - (seconds - now.second()) / out.seconds());
+		}
+	}
+
+	private static void veil(GuiGraphicsExtractor graphics, Area frame, Fade fade, double amount) {
+		if (fade.seconds() > 0 && amount > 0) {
+			graphics.fill(frame.x(), frame.y(), frame.right(), frame.bottom(), Paint.faded(0xFF000000 | fade.color(), amount));
 		}
 	}
 
@@ -135,7 +163,11 @@ final class Viewport extends AbstractWidget {
 		Vec3 offset = place.subtract(pose.position());
 		Vec3 forward = pose.direction();
 		double yaw = Math.toRadians(pose.yaw());
-		Vec3 right = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+		double roll = Math.toRadians(pose.roll());
+		Vec3 level = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
+		Vec3 upright = level.cross(forward);
+		Vec3 right = level.scale(Math.cos(roll)).subtract(upright.scale(Math.sin(roll)));
+		Vec3 up = upright.scale(Math.cos(roll)).add(level.scale(Math.sin(roll)));
 		double depth = offset.dot(forward);
 
 		if (depth < NEAR) {
@@ -145,7 +177,7 @@ final class Viewport extends AbstractWidget {
 		double scale = frame.height() / 2.0 / Math.tan(Math.toRadians(pose.fov()) / 2) / depth;
 		return new Point(
 				frame.x() + frame.width() / 2.0 + offset.dot(right) * scale,
-				frame.y() + frame.height() / 2.0 - offset.dot(right.cross(forward)) * scale);
+				frame.y() + frame.height() / 2.0 - offset.dot(up) * scale);
 	}
 
 	@Override

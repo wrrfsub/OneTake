@@ -19,10 +19,16 @@ What makes a video good:
 - Place the subject off the middle, unless the building is symmetrical. Keep the horizon out of the middle.
 - Low sun gives the best light: time 500 to 1500 or 10500 to 12200. The sun rises in the east (positive x) and sets in the west (negative x). Film with the sun from the side or from behind the camera, or straight into it for silhouettes. Noon looks flat.
 - Keep the light the same in shots that follow each other, or let the time of day only move forward.
+- People make a world feel alive. Give important shots a cast: with act, somebody walks up to the gate, crosses the bridge or runs past the camera. Start the walk so that they are in the picture from the first moment, and let them walk where nothing is in the way.
+- Show the same act from two or three angles, and continue it where the last shot stopped. That looks like a real film.
+- Slow motion (world_speed 0.25 to 0.5) is for one strong moment, like a sprint, a sword fight or falling water. A frozen world with a moving camera is a trick to use once.
+- Use a title or a logo at the start or the end, not on every shot. Leave the middle of the picture calm behind it.
+- Cut hard most of the time. A flash belongs on a strong beat, and black between two chapters.
 - Shots of 2 to 5 seconds. End on a calm wide shot, which is also the place for a logo.
 
 Good to know:
 - x grows to the east, z to the south, y upwards. A player is 1.8 blocks tall.
+- Motion blur makes the finished video look more like a film, but filming takes four times as long. Turn it on with timeline before you film the final takes, not for drafts.
 - Only chunks near the player are loaded. Keep the camera and what it sees inside the view distance.
 - The game shows the shots while they are filmed. If the player opens a menu, filming stops.
 - A player in survival mode can get hurt while you film, because the game doesn't pause. Ask them to stand somewhere safe.

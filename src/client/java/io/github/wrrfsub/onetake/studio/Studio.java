@@ -39,6 +39,9 @@ public final class Studio {
 		/** Called before each frame. */
 		void beginFrame();
 
+		/** Called after the world has moved on, before it's drawn. */
+		void placeCast();
+
 		CameraPose pose();
 
 		boolean showsPlayer();
@@ -158,6 +161,12 @@ public final class Studio {
 			return;
 		}
 
+		if (take != null) {
+			take.stage.placeCast(take.frame());
+		} else {
+			monitor.placeCast();
+		}
+
 		Window window = Minecraft.getInstance().getWindow();
 		windowWidth = window.getWidth();
 		windowHeight = window.getHeight();
@@ -195,7 +204,7 @@ public final class Studio {
 			boolean worldIsLoading = take.missingChunks > 0;
 
 			if (!take.holding || worldIsLoading) {
-				clock.advance(SECOND / take.shoot.fps());
+				clock.advance(take.holding ? SECOND / take.shoot.fps() : Math.round(take.frame().step() * SECOND));
 				waitForWorld(minecraft);
 			}
 

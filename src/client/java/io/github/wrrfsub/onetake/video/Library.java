@@ -7,21 +7,32 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import io.github.wrrfsub.onetake.acting.Cast;
+import io.github.wrrfsub.onetake.acting.Performance;
 import io.github.wrrfsub.onetake.project.Json;
+import io.github.wrrfsub.onetake.project.Role;
+import io.github.wrrfsub.onetake.project.Shot;
 
 /** The folder with everything OneTake reads and writes. Names from the AI can't lead out of it. */
 public final class Library {
+	private static final Logger LOGGER = LoggerFactory.getLogger("onetake");
 	private static final Pattern NAME = Pattern.compile("[a-z0-9_-]{1,40}");
 
 	private final Path root;
+	private final Map<String, Performance> performances = new ConcurrentHashMap<>();
 
 	public Library(Path root) throws IOException {
 		this.root = root;
 
-		for (Path folder : List.of(takes(), media(), videos(), programs())) {
+		for (Path folder : List.of(takes(), media(), videos(), programs(), performances())) {
 			Files.createDirectories(folder);
 		}
 	}
@@ -73,6 +84,52 @@ public final class Library {
 
 		Take take = Json.GSON.fromJson(Files.readString(info), Take.class);
 		return Optional.ofNullable(take).filter(saved -> saved.shot() != null && saved.size() != null);
+	}
+
+	/** Where recorded players are saved. */
+	private Path performances() {
+		return root.resolve("performances");
+	}
+
+	private Path performanceFile(String name) {
+		return performances().resolve(checked(name) + ".json");
+	}
+
+	public void save(String name, Performance performance) throws IOException {
+		Files.writeString(performanceFile(name), Json.GSON.toJson(performance));
+		performances.put(name, performance);
+	}
+
+	public Optional<Performance> performance(String name) {
+		Performance known = performances.get(name);
+
+		if (known != null || !isValidName(name) || !Files.exists(performanceFile(name))) {
+			return Optional.ofNullable(known);
+		}
+
+		try {
+			Performance read = Json.GSON.fromJson(Files.readString(performanceFile(name)), Performance.class);
+			performances.put(name, read);
+			return Optional.of(read);
+		} catch (IOException | RuntimeException e) {
+			LOGGER.warn("OneTake can't read the performance {}", name, e);
+			return Optional.empty();
+		}
+	}
+
+	/** Names of everything that was recorded, in order. */
+	public List<String> allPerformances() throws IOException {
+		return list(performances(), "*.json").stream().map(file -> file.substring(0, file.length() - ".json".length())).toList();
+	}
+
+	/** The players in a shot. The ones whose recording is gone are left out. */
+	public List<Cast.Member> cast(Shot shot) {
+		return cast(shot.effects().roles());
+	}
+
+	public List<Cast.Member> cast(List<Role> roles) {
+		return roles.stream()
+				.flatMap(role -> performance(role.performance()).map(found -> new Cast.Member(found, role.start())).stream()).toList();
 	}
 
 	public List<String> allMedia() throws IOException {

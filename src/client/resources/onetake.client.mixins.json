@@ -12,7 +12,9 @@
 		"HudMixin",
 		"IrisTimerMixin",
 		"LevelRendererMixin",
-		"MinecraftMixin"
+		"LivingEntityAccessor",
+		"MinecraftMixin",
+		"WalkAnimationStateAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

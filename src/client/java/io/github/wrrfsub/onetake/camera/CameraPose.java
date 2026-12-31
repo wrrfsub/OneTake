@@ -3,13 +3,18 @@ package io.github.wrrfsub.onetake.camera;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-public record CameraPose(Vec3 position, float yaw, float pitch, float fov) {
-	public static CameraPose lookingAt(Vec3 position, Vec3 target, float fov) {
+/** @param roll how far the camera leans to the right, in degrees */
+public record CameraPose(Vec3 position, float yaw, float pitch, float fov, float roll) {
+	public CameraPose(Vec3 position, float yaw, float pitch, float fov) {
+		this(position, yaw, pitch, fov, 0);
+	}
+
+	public static CameraPose lookingAt(Vec3 position, Vec3 target, float fov, float roll) {
 		Vec3 offset = target.subtract(position);
 		double horizontal = Math.hypot(offset.x, offset.z);
 		float yaw = horizontal < 1.0E-6 ? 0 : (float) Math.toDegrees(Math.atan2(-offset.x, offset.z));
 		float pitch = (float) -Math.toDegrees(Math.atan2(offset.y, horizontal));
-		return new CameraPose(position, yaw, pitch, fov);
+		return new CameraPose(position, yaw, pitch, fov, roll);
 	}
 
 	public Vec3 direction() {

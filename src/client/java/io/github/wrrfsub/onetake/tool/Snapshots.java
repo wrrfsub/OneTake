@@ -26,12 +26,12 @@ record Snapshots(List<BufferedImage> pictures, boolean terrainMissing) {
 		List<Frame> frames = new ArrayList<>();
 
 		for (CameraPose pose : poses) {
-			frames.addAll(Collections.nCopies(warmUp, new Frame(pose, time, false)));
-			frames.add(new Frame(pose, time, true));
+			frames.addAll(Collections.nCopies(warmUp, new Frame(pose, time, 0, 1.0 / FPS, false)));
+			frames.add(new Frame(pose, time, 0, 1.0 / FPS, true));
 		}
 
 		List<BufferedImage> pictures = Collections.synchronizedList(new ArrayList<>());
-		Studio.Report report = Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, frames, image -> pictures.add(shrink(image))));
+		Studio.Report report = Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, List.of(), frames, image -> pictures.add(shrink(image))));
 		return new Snapshots(pictures, report.terrainMissing());
 	}
 

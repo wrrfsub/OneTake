@@ -40,7 +40,7 @@ class ToolsTest {
 
 	@ParameterizedTest
 	@ValueSource(classes = {SceneInfoTool.Input.class, GoToTool.Input.class, LookTool.Input.class, FilmTool.Input.class,
-			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class})
+			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class, ActTool.Input.class})
 	void schemasDescribeTheirInput(Class<?> input) {
 		Set<String> fields = Arrays.stream(input.getRecordComponents())
 				.map(component -> snakeCase(component.getName()))
@@ -69,6 +69,9 @@ class ToolsTest {
 			"film | {'name': 'x', 'seconds': 5, 'speed': 2} | Unknown argument speed",
 			"film | {'name': 'x', 'seconds': 'long'} | don't match the schema",
 			"film | {'name': 'x', 'seconds': 5, 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 2]}]} | its own position",
+			"film | {'name': 'x', 'seconds': 5, 'world_speed': 9, 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | world_speed has to be a number from 0 to 8",
+			"film | {'name': 'x', 'seconds': 5, 'cast': [{'act': 'bob'}], 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | no act called bob",
+			"act | {'name': 'x', 'path': []} | path needs 1 to 40",
 			"look | {'views': [{'position': [0, 1], 'target': [0, 1, 2]}]} | View 1 position has to be [x, y, z]",
 			"make_video | {'name': 'x'} | no shots on the timeline",
 			"listen | {'music': 'missing.mp3'} | no file called missing.mp3",
@@ -83,7 +86,7 @@ class ToolsTest {
 
 	@Test
 	void namesAreUnique() {
-		assertEquals(9, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(10, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {

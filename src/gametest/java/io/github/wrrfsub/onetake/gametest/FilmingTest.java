@@ -67,7 +67,7 @@ public final class FilmingTest implements FabricClientGameTest {
 			check(context.computeOnClient(minecraft -> minecraft.gui.screen() instanceof PauseScreen), "the pause screen comes back");
 			context.setScreen(() -> null);
 
-			check(library.take("test").orElseThrow().shows(workspace.project().shots().getFirst(), new VideoSize(1280, 720, 60)), "the take is saved");
+			check(library.take("test").orElseThrow().shows(workspace.project().shots().getFirst(), new VideoSize(1280, 720, 60, false)), "the take is saved");
 			call(context, tools, "make_video", "{'name': 'video-" + System.currentTimeMillis() + "'}");
 			check(context.computeOnClient(GameState::of).equals(before), "the game is like it was before");
 

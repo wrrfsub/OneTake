@@ -65,7 +65,8 @@ public final class CameraPath {
 		}
 
 		double t = toCurve(segment, travelled(segment, progress));
-		return new Keyframe(positionAt(segment, t), targetAt(segment, t), fovAt(segment, t)).pose();
+		return new Keyframe(positionAt(segment, t), targetAt(segment, t),
+				(float) spline(segment, t, Keyframe::fov), (float) spline(segment, t, Keyframe::roll)).pose();
 	}
 
 	private int segments() {
@@ -172,10 +173,6 @@ public final class CameraPath {
 				spline(segment, t, key -> key.target().x),
 				spline(segment, t, key -> key.target().y),
 				spline(segment, t, key -> key.target().z));
-	}
-
-	private float fovAt(int segment, double t) {
-		return (float) spline(segment, t, Keyframe::fov);
 	}
 
 	/** Centripetal Catmull-Rom, which never loops or flies backwards when keyframes are spaced unevenly. */

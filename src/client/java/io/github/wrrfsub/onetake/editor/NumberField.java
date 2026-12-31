@@ -109,7 +109,7 @@ final class NumberField extends Field {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
-		if (typed == null || typed.length() >= MAX_LENGTH || !"0123456789.,".contains(event.codepointAsString())) {
+		if (typed == null || typed.length() >= MAX_LENGTH || !"-0123456789.,".contains(event.codepointAsString())) {
 			return false;
 		}
 

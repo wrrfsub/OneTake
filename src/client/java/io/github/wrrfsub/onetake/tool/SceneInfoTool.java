@@ -75,6 +75,8 @@ final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 
 	private String files() throws IOException {
 		List<String> media = library.allMedia();
-		return "Music and pictures in " + library.media() + ": " + (media.isEmpty() ? "none" : String.join(", ", media));
+		List<String> acts = library.allPerformances();
+		return "Music and pictures in " + library.media() + ": " + (media.isEmpty() ? "none" : String.join(", ", media))
+				+ "\nActs: " + (acts.isEmpty() ? "none" : String.join(", ", acts));
 	}
 }

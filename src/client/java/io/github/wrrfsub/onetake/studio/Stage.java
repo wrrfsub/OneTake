@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 
+import io.github.wrrfsub.onetake.acting.Cast;
+
 /** Everything in the game that is changed for filming and put back afterwards. */
 final class Stage implements AutoCloseable {
 	private final Minecraft minecraft;
@@ -13,6 +15,7 @@ final class Stage implements AutoCloseable {
 	private final boolean pauseOnLostFocus;
 	private final boolean vsync;
 	private final Atmosphere atmosphere;
+	private final Cast cast;
 
 	/** @param keepScreen whether the open screen stays, because it shows what is filmed */
 	Stage(Minecraft minecraft, Shoot shoot, boolean keepScreen) {
@@ -23,6 +26,7 @@ final class Stage implements AutoCloseable {
 		this.pauseOnLostFocus = minecraft.options.pauseOnLostFocus;
 		this.vsync = minecraft.options.enableVsync().get();
 		this.atmosphere = new Atmosphere(level);
+		this.cast = new Cast(level);
 
 		minecraft.options.pauseOnLostFocus = false;
 		minecraft.options.enableVsync().set(false);
@@ -38,6 +42,11 @@ final class Stage implements AutoCloseable {
 		atmosphere.set(shoot.clearWeather(), frame.timeOfDay());
 	}
 
+	/** Has to be called after the world has moved on for this frame. */
+	void placeCast(Frame frame) {
+		cast.show(shoot.cast(), frame.worldSecond());
+	}
+
 	@Override
 	public void close() {
 		FlawlessFrames.set(false);
@@ -46,6 +55,7 @@ final class Stage implements AutoCloseable {
 
 		if (minecraft.level == level) {
 			atmosphere.close();
+			cast.close();
 
 			if (paused) {
 				minecraft.pauseGame(false);

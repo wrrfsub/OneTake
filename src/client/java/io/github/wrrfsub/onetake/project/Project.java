@@ -53,6 +53,18 @@ public record Project(List<Shot> shots, String music, double musicStart, double 
 		return Optional.empty();
 	}
 
+	/** How the picture of a shot starts. */
+	public Fade fadeInOf(int index) {
+		Fade fade = index == 0 ? new Fade(fadeIn, 0) : shots.get(index).effects().transition().fadeAfter();
+		return fade.atMost(shots.get(index).seconds() / 2);
+	}
+
+	/** How the picture of a shot ends. */
+	public Fade fadeOutOf(int index) {
+		Fade fade = index == shots.size() - 1 ? new Fade(fadeOut, 0) : shots.get(index + 1).effects().transition().fadeBefore();
+		return fade.atMost(shots.get(index).seconds() / 2);
+	}
+
 	public Optional<Shot> shot(String name) {
 		return shots.stream().filter(shot -> shot.name().equals(name)).findFirst();
 	}

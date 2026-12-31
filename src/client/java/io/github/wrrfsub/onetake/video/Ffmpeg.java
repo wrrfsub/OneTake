@@ -1,5 +1,7 @@
 package io.github.wrrfsub.onetake.video;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -9,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
+
+import javax.imageio.ImageIO;
 
 /** The ffmpeg program and the best H.264 encoder it has on this computer. */
 public final class Ffmpeg {
@@ -112,6 +116,18 @@ public final class Ffmpeg {
 		} finally {
 			process.destroy();
 		}
+	}
+
+	/** Reads a picture of any kind. */
+	public BufferedImage picture(Path file) throws IOException, InterruptedException {
+		BufferedImage picture = ImageIO.read(new ByteArrayInputStream(
+				read(List.of("-i", file.toString(), "-frames:v", "1", "-pix_fmt", "rgba", "-c:v", "png", "-f", "image2pipe", "-"))));
+
+		if (picture == null) {
+			throw new IOException("ffmpeg can't read " + file.getFileName());
+		}
+
+		return picture;
 	}
 
 	static String lastLines(String log) {

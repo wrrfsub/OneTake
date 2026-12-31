@@ -12,7 +12,7 @@ import io.github.wrrfsub.onetake.mcp.ToolException;
  *
  * @param at when the camera gets there, for views on a path
  */
-record View(Double at, List<Double> position, List<Double> target, Double fov) {
+record View(Double at, List<Double> position, List<Double> target, Double fov, Double tilt) {
 	private static final double DEFAULT_FOV = 60;
 
 	Keyframe toKeyframe(String name) {
@@ -24,6 +24,6 @@ record View(Double at, List<Double> position, List<Double> target, Double fov) {
 			throw new ToolException(name + " looks at its own position. Move the target away from the camera.");
 		}
 
-		return new Keyframe(from, to, angle);
+		return new Keyframe(from, to, angle, (float) Arguments.number(name + " tilt", tilt, -180, 180, 0));
 	}
 }

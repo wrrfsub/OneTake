@@ -10,9 +10,12 @@ import net.minecraft.world.phys.Vec3;
 
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.video.Library;
@@ -21,7 +24,8 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 	private static final double LONGEST_FADE = 10;
 	private static final double LONGEST_MUSIC = 36_000;
 
-	record Input(List<String> shots, String music, Double musicStart, Double fadeIn, Double fadeOut, Double width, Double height, Double fps) {
+	record Input(List<String> shots, String music, Double musicStart, Double fadeIn, Double fadeOut, Double width, Double height, Double fps,
+			Boolean motionBlur) {
 	}
 
 	private final Library library;
@@ -54,7 +58,7 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 				.withFades(
 						Arguments.number("fade_in", input.fadeIn(), 0, LONGEST_FADE, project.fadeIn()),
 						Arguments.number("fade_out", input.fadeOut(), 0, LONGEST_FADE, project.fadeOut()))
-				.withSize(Arguments.size(input.width(), input.height(), input.fps(), project.size()));
+				.withSize(Arguments.size(input.width(), input.height(), input.fps(), input.motionBlur(), project.size()));
 	}
 
 	private static List<Shot> arrange(Project project, List<String> names) {
@@ -77,7 +81,8 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 	private String describe(Project project) throws IOException {
 		VideoSize size = project.size();
 		StringJoiner lines = new StringJoiner("\n");
-		lines.add(String.format(Locale.ROOT, "The video is %.2f s long, %dx%d at %d fps.", project.seconds(), size.width(), size.height(), size.fps()));
+		lines.add(String.format(Locale.ROOT, "The video is %.2f s long, %dx%d at %d fps%s.",
+				project.seconds(), size.width(), size.height(), size.fps(), size.motionBlur() ? " with motion blur" : ""));
 
 		for (int i = 0; i < project.shots().size(); i++) {
 			lines.add(describe(project, i));
@@ -97,10 +102,38 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 				shot.clearWeather() ? "" : ", keeps the weather",
 				shot.showPlayer() ? ", shows the player" : "",
 				shot.picture() == null ? "" : ", with " + shot.picture()));
+		text.append(describe(shot.effects()));
 
 		for (Key key : shot.keys()) {
-			text.append(String.format(Locale.ROOT, "\n   at %.2f s: position %s, target %s, fov %.0f",
-					key.at(), position(key.view().position()), position(key.view().target()), key.view().fov()));
+			text.append(String.format(Locale.ROOT, "\n   at %.2f s: position %s, target %s, fov %.0f%s",
+					key.at(), position(key.view().position()), position(key.view().target()), key.view().fov(),
+					key.view().roll() == 0 ? "" : String.format(Locale.ROOT, ", tilt %.0f", key.view().roll())));
+		}
+
+		return text.toString();
+	}
+
+	private static String describe(Effects effects) {
+		StringBuilder text = new StringBuilder();
+
+		if (effects.transition() != Transition.CUT) {
+			text.append(", transition ").append(effects.transition().name().toLowerCase(Locale.ROOT));
+		}
+
+		if (effects.speed() != 1) {
+			text.append(String.format(Locale.ROOT, ", world_speed %.2f", effects.speed()));
+		}
+
+		if (effects.shake() != 0) {
+			text.append(String.format(Locale.ROOT, ", shake %.2f", effects.shake()));
+		}
+
+		if (effects.hasText()) {
+			text.append(", title \"").append(effects.title()).append("\", subtitle \"").append(effects.subtitle()).append('"');
+		}
+
+		for (Role role : effects.roles()) {
+			text.append(String.format(Locale.ROOT, ", act %s from %.2f s", role.performance(), role.start()));
 		}
 
 		return text.toString();

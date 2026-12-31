@@ -17,6 +17,7 @@ import io.github.wrrfsub.onetake.video.Library;
 final class Arguments {
 	private static final double MAX_COORDINATE = 29_999_984;
 	private static final double MAX_HEIGHT = 4096;
+	private static final int MAX_TEXT = 80;
 
 	private Arguments() {
 	}
@@ -83,6 +84,14 @@ final class Arguments {
 		return library.mediaFile(name).orElseThrow(() -> new ToolException("There is no file called " + name + " in " + library.media() + "."));
 	}
 
+	static String text(String name, String value) {
+		if (value != null && (value.length() > MAX_TEXT || value.contains("\n"))) {
+			throw new ToolException(name + " has to be one line with up to " + MAX_TEXT + " letters.");
+		}
+
+		return value;
+	}
+
 	static Double timeOfDay(String name, Double value) {
 		return value == null ? null : Double.valueOf(number(name, value, 0, 24_000));
 	}
@@ -91,11 +100,12 @@ final class Arguments {
 		return value == null ? OptionalDouble.empty() : OptionalDouble.of(value);
 	}
 
-	static VideoSize size(Double width, Double height, Double fps, VideoSize fallback) {
+	static VideoSize size(Double width, Double height, Double fps, Boolean motionBlur, VideoSize fallback) {
 		return new VideoSize(
 				even("width", number("width", width, 320, 3840, fallback.width())),
 				even("height", number("height", height, 320, 3840, fallback.height())),
-				(int) number("fps", fps, 24, 60, fallback.fps()));
+				(int) number("fps", fps, 24, 60, fallback.fps()),
+				flag(motionBlur, fallback.motionBlur()));
 	}
 
 	private static int even(String name, double value) {

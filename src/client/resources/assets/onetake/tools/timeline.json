@@ -51,6 +51,10 @@
 				"minimum": 24,
 				"maximum": 60,
 				"description": "60 at first."
+			},
+			"motion_blur": {
+				"type": "boolean",
+				"description": "Blurs fast movements like a real camera. Filming takes four times as long. false at first."
 			}
 		},
 		"additionalProperties": false

@@ -29,6 +29,7 @@ Everything is in `src/client`, below `io.github.wrrfsub.onetake`:
 | Package | What it does |
 | --- | --- |
 | `camera` | Keyframes, and the smooth path between them |
+| `acting` | Players in the picture: recorded ones, and ones the AI lets walk |
 | `project` | `Shot`, `Project` and `Workspace`: the timeline, undo, and saving |
 | `studio` | Takes over the camera and the clock, and films frame by frame |
 | `video` | ffmpeg, takes, cutting, music analysis, checks of the footage |
@@ -55,6 +56,7 @@ In `src/client/resources/assets/onetake`, `tools/*.json` describe the tools to t
 - **One jar runs on 26.2 and 26.3.** It's compiled against 26.3, so the compiler can't see what is missing in 26.2. Known differences:
   - GPU classes moved from `com.mojang.blaze3d` to `com.mojang.renderpearl`. Don't use either directly, see `WorldPicture`.
   - Key and mouse button numbers differ, and constants are copied into the jar by the compiler. Get them by name with `InputConstants.getKey("key.keyboard.k")`.
+  - How an arm swings is in fields in 26.2 and in an object in 26.3, see `Swing`.
   - Test every change that touches Minecraft on both versions.
 - **The world and the window have their own sizes.** While the editor is open, `GameRendererMixin` draws the world into a picture of its own. Never change the size of the window for filming.
 - **Threads:** tools run on their own threads. Everything that touches the game goes through `Game.call`, everything slow through `Jobs`, because AI apps give up on tools that take longer than a minute.

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
 
@@ -24,6 +25,7 @@ import io.github.wrrfsub.onetake.scene.PathInspector;
 import io.github.wrrfsub.onetake.studio.Frame;
 import io.github.wrrfsub.onetake.studio.Shoot;
 import io.github.wrrfsub.onetake.studio.Studio;
+import io.github.wrrfsub.onetake.video.Card;
 import io.github.wrrfsub.onetake.video.Clip;
 import io.github.wrrfsub.onetake.video.Ffmpeg;
 import io.github.wrrfsub.onetake.video.Library;
@@ -39,6 +41,8 @@ public final class Production {
 	private static final int PICTURE_ROWS = 4;
 	private static final int WARM_UP_FRAMES = 60;
 	private static final double NOTICEABLE_SLOWDOWN = 1.3;
+	private static final int BLUR_EXPOSURES = 4;
+	private static final double SHUTTER_SECONDS = 1.0 / 60;
 
 	record Filmed(Take take, List<String> problems, List<BufferedImage> pictures) {
 	}
@@ -70,16 +74,17 @@ public final class Production {
 
 	Filmed film(Shot shot, VideoSize size) throws Exception {
 		step = "filming " + shot.name();
-		List<CameraPose> poses = poses(shot, size.fps());
-		Take take = new Take(shot, size, poses.size());
+		int exposures = size.motionBlur() ? BLUR_EXPOSURES : 1;
+		Take take = new Take(shot, size, frameCount(shot, size.fps()));
 		Ffmpeg ffmpeg = Ffmpeg.find(library.programs());
 		TakeReview review = new TakeReview(size.width(), size.height(), size.fps(), take.frames(), PICTURES);
 		Studio.Report report;
 
 		try (VideoWriter writer = new VideoWriter(
-				ffmpeg, library.takeFile(shot.name()), library.log(), size.width(), size.height(), size.fps(), review)) {
-			report = Game.film(new Shoot(size.width(), size.height(), size.fps(), shot.showPlayer(), shot.clearWeather(),
-					frames(shot, poses, size.fps()), writer));
+				ffmpeg, library.takeFile(shot.name()), library.log(), size.width(), size.height(), size.fps(), exposures,
+				review)) {
+			report = Game.film(new Shoot(size.width(), size.height(), size.fps() * exposures, shot.showPlayer(), shot.clearWeather(),
+					library.cast(shot), frames(shot, size.fps(), exposures), writer));
 			writer.finish();
 		}
 
@@ -101,17 +106,12 @@ public final class Production {
 
 		for (int i = 0; i < shots.size(); i++) {
 			Shot shot = shots.get(i);
-			double half = shot.seconds() / 2;
-			clips.add(new Clip(
-					library.takeFile(shot.name()),
-					shot.seconds(),
-					i == 0 ? Math.min(half, project.fadeIn()) : 0,
-					i == shots.size() - 1 ? Math.min(half, project.fadeOut()) : 0,
-					shot.picture() == null ? Optional.empty() : Optional.of(media(shot.picture()))));
+			clips.add(new Clip(library.takeFile(shot.name()), shot.seconds(), project.fadeInOf(i), project.fadeOutOf(i),
+					card(shot, project.size().width(), project.size().height())));
 		}
 
 		Optional<Montage.Soundtrack> music = project.music() == null ? Optional.empty() : Optional.of(new Montage.Soundtrack(
-				media(project.music()), project.musicStart(), clips.getLast().fadeOut()));
+				media(project.music()), project.musicStart(), clips.getLast().fadeOut().seconds()));
 		VideoSize size = project.size();
 		Montage montage = new Montage(Ffmpeg.find(library.programs()), size.width(), size.height(), size.fps());
 		Path output = library.videoFile(name);
@@ -138,23 +138,40 @@ public final class Production {
 		return Arguments.media(library, name);
 	}
 
-	/** One frame more than the shot is long, because cuts between frames can need it. */
-	private static List<CameraPose> poses(Shot shot, int fps) {
-		CameraPath path = shot.path();
-		List<CameraPose> poses = new ArrayList<>();
-
-		for (int i = 0; i <= Math.ceil(shot.seconds() * fps); i++) {
-			poses.add(path.poseAt(i / (fps * shot.seconds())));
+	/** The logo and the titles of a shot. This reads files and can take a moment. */
+	public Optional<BufferedImage> card(Shot shot, int width, int height) throws IOException, InterruptedException {
+		if (shot.picture() == null && !shot.effects().hasText()) {
+			return Optional.empty();
 		}
 
-		return poses;
+		Optional<BufferedImage> logo = shot.picture() == null ? Optional.empty()
+				: Optional.of(Ffmpeg.find(library.programs()).picture(media(shot.picture())));
+		return Optional.of(Card.draw(logo, shot.effects().title(), shot.effects().subtitle(), width, height));
 	}
 
-	private static List<Frame> frames(Shot shot, List<CameraPose> poses, int fps) {
-		List<Frame> frames = new ArrayList<>(Collections.nCopies(WARM_UP_FRAMES, new Frame(poses.getFirst(), shot.timeOfDayAt(0), false)));
+	/** One frame more than the shot is long, because cuts between frames can need it. */
+	private static int frameCount(Shot shot, int fps) {
+		return (int) Math.ceil(shot.seconds() * fps) + 1;
+	}
 
-		for (int i = 0; i < poses.size(); i++) {
-			frames.add(new Frame(poses.get(i), shot.timeOfDayAt((double) i / fps), true));
+	private static List<CameraPose> poses(Shot shot, int fps) {
+		CameraPath path = shot.path();
+		return IntStream.range(0, frameCount(shot, fps)).mapToObj(i -> shot.poseAt(path, (double) i / fps)).toList();
+	}
+
+	/** @param exposures how many pictures are taken for each frame, one shortly after the other */
+	private static List<Frame> frames(Shot shot, int fps, int exposures) {
+		CameraPath path = shot.path();
+		double speed = shot.effects().speed();
+		double gap = Math.min(SHUTTER_SECONDS, 1.0 / fps) / exposures;
+		Frame warmUp = new Frame(shot.poseAt(path, 0), shot.timeOfDayAt(0), 0, 1.0 / fps, false);
+		List<Frame> frames = new ArrayList<>(Collections.nCopies(WARM_UP_FRAMES, warmUp));
+
+		for (int i = 0; i < frameCount(shot, fps) * exposures; i++) {
+			int exposure = i % exposures;
+			double second = (double) (i / exposures) / fps + exposure * gap;
+			double step = exposure > 0 ? gap : 1.0 / fps - (exposures - 1) * gap;
+			frames.add(new Frame(shot.poseAt(path, second), shot.timeOfDayAt(second), second * speed, step * speed, true));
 		}
 
 		return frames;
