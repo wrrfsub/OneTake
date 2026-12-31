@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -11,6 +12,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
+import io.github.wrrfsub.onetake.replay.Replays;
 import io.github.wrrfsub.onetake.scene.Creatures;
 import io.github.wrrfsub.onetake.scene.WorldMap;
 import io.github.wrrfsub.onetake.video.ContactSheet;
@@ -27,17 +30,19 @@ final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 	}
 
 	private final Library library;
+	private final Replays replays;
 
-	SceneInfoTool(Library library) {
+	SceneInfoTool(Library library, Replays replays) {
 		super("scene_info", Input.class);
 		this.library = library;
+		this.replays = replays;
 	}
 
 	@Override
 	ToolResult call(Input input) throws Exception {
 		int radius = (int) Arguments.number("radius", input.radius(), 2, 16, DEFAULT_RADIUS);
 		Scene scene = Game.callWithCamera(() -> look(Minecraft.getInstance(), radius));
-		return ToolResult.text(scene.description() + "\n\n" + files()).withJpeg(ContactSheet.jpeg(List.of(scene.map())));
+		return ToolResult.text(scene.description() + "\n\n" + files() + "\n" + replays()).withJpeg(ContactSheet.jpeg(List.of(scene.map())));
 	}
 
 	private static Scene look(Minecraft minecraft, int radius) {
@@ -71,6 +76,19 @@ final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 
 	private static String timeOfDay(ClientLevel level) {
 		return level.dimensionType().defaultClock().isEmpty() ? "always the same here" : String.valueOf(level.getDefaultClockTime() % TICKS_PER_DAY);
+	}
+
+	private String replays() throws Exception {
+		Optional<String> current = Game.call(() -> ReplayWorld.current().map(world -> String.format(Locale.ROOT,
+				"The player is in the replay %s, %.1f s long, at second %.1f. Everything above is from that moment. Call replay to read what happens.",
+				world.replay().name(), world.info().seconds(), world.second())));
+
+		if (current.isPresent()) {
+			return current.get();
+		}
+
+		int count = replays.names().size();
+		return count == 0 ? "Replays: none" : "Replays: " + count + ". Call replay to list them.";
 	}
 
 	private String files() throws IOException {

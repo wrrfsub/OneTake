@@ -13,7 +13,8 @@ public final class Tools {
 
 	public static List<McpTool> create(Library library, Workspace workspace, Production production, Jobs jobs, Replays replays) {
 		return List.of(
-				new SceneInfoTool(library),
+				new GuideTool(),
+				new SceneInfoTool(library, replays),
 				new FindSpotsTool(jobs),
 				new GoToTool(jobs),
 				new ReplayTool(replays, jobs),

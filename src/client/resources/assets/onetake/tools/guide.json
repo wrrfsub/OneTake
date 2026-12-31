@@ -1,0 +1,15 @@
+{
+	"name": "guide",
+	"title": "Learn to film",
+	"description": "How to make a video people watch to the end: the order of work, the shape of shorts and trailers, recipes for shots with numbers, light, text, sound, people, replays, and a plan to copy. Call it once before you plan a video.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {},
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

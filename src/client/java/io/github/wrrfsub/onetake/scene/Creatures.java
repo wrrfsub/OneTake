@@ -18,12 +18,12 @@ public final class Creatures {
 	private Creatures() {
 	}
 
-	/** Every kind of creature in the loaded world, with the place of the nearest one. */
+	/** Every kind of creature in the loaded world, with the place of the nearest one. Actors have negative numbers and don't count. */
 	public static String describe(ClientLevel level, LocalPlayer player) {
 		Map<String, List<Entity>> kinds = new TreeMap<>();
 
 		for (Entity entity : level.entitiesForRendering()) {
-			if (entity instanceof LivingEntity && entity != player && !entity.isInvisible()) {
+			if (entity instanceof LivingEntity && entity != player && entity.getId() >= 0 && !entity.isInvisible()) {
 				kinds.computeIfAbsent(entity.getType().toShortString(), kind -> new ArrayList<>()).add(entity);
 			}
 		}

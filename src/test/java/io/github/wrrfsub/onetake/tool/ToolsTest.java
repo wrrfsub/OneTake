@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.wrrfsub.onetake.Resources;
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.project.Workspace;
@@ -42,7 +43,7 @@ class ToolsTest {
 	@ParameterizedTest
 	@ValueSource(classes = {SceneInfoTool.Input.class, GoToTool.Input.class, LookTool.Input.class, FilmTool.Input.class,
 			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class, ActTool.Input.class,
-			ReplayTool.Input.class, ComposeTool.Input.class})
+			ReplayTool.Input.class, GuideTool.Input.class, ComposeTool.Input.class})
 	void schemasDescribeTheirInput(Class<?> input) {
 		Set<String> fields = Arrays.stream(input.getRecordComponents())
 				.map(component -> snakeCase(component.getName()))
@@ -91,9 +92,16 @@ class ToolsTest {
 		assertTrue(problem.getMessage().contains(expected), problem.getMessage());
 	}
 
+	/** Claude Code shows its AI only the first 2048 characters of these. */
+	@Test
+	void nothingIsCutOff() {
+		assertTrue(Resources.read("instructions.md").length() < 2048);
+		definitions().forEach(definition -> assertTrue(definition.get("description").getAsString().length() < 2048));
+	}
+
 	@Test
 	void namesAreUnique() {
-		assertEquals(12, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(13, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {

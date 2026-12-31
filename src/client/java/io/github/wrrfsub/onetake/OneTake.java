@@ -58,7 +58,7 @@ public final class OneTake implements ClientModInitializer {
 		Replays replays = new Replays(library.replays());
 		List<McpTool> tools = Tools.create(library, workspace, production, jobs, replays);
 		connection = new Connection(tools);
-		Assistants ai = new Assistants(library.root(), Resources.read("chat.md"), connection::startForChat, connection::rememberAssistant);
+		Assistants ai = new Assistants(library.root(), Resources.read("chat.md") + Resources.read("guide.md"), connection::startForChat, connection::rememberAssistant);
 		replayControls = new ReplayControls(replays, connection);
 		editor = new Editor(workspace, library, production, jobs, ai, connection::guest, replayControls::show);
 
