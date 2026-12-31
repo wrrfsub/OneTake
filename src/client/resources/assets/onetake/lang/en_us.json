@@ -1,0 +1,6 @@
+{
+	"onetake.command.copied": "OneTake is on. The command that connects Claude Code is in your clipboard: paste it into a terminal, then ask Claude for a video.",
+	"onetake.command.other_apps": "[Copy the settings for other AI apps]",
+	"onetake.command.off": "OneTake is off.",
+	"onetake.command.failed": "OneTake couldn't start: %s"
+}
