@@ -16,6 +16,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -41,6 +42,7 @@ final class ReplayControls {
 	private final KeyMapping record = key("record", "key.keyboard.j");
 	private final KeyMapping mark = key("mark", "key.keyboard.n");
 	private final ReplayRecorder recorder = ReplayRecorder.get();
+	private boolean waitsForWorld;
 
 	/** @param settings knows whether every session is recorded */
 	ReplayControls(Replays replays, Connection settings) {
@@ -71,10 +73,8 @@ final class ReplayControls {
 	}
 
 	/** Has to be called when the player has joined a world that isn't a replay. */
-	void enterWorld(Minecraft minecraft) {
-		if (settings.recordsAlways() && !recorder.isRecording()) {
-			toggle(minecraft);
-		}
+	void enterWorld() {
+		waitsForWorld = settings.recordsAlways();
 	}
 
 	private static KeyMapping key(String name, String key) {
@@ -89,6 +89,15 @@ final class ReplayControls {
 
 		if (recorder.isRecording() && minecraft.level == null) {
 			stop(minecraft);
+		}
+
+		// A replay that starts before there is ground would never finish loading.
+		if (waitsForWorld && minecraft.player != null && !(minecraft.gui.screen() instanceof LevelLoadingScreen)) {
+			waitsForWorld = false;
+
+			if (!recorder.isRecording()) {
+				toggle(minecraft);
+			}
 		}
 
 		while (record.consumeClick()) {

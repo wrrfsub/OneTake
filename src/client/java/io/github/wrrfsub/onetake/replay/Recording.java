@@ -161,7 +161,9 @@ final class Recording {
 
 	private void noticeOthers(LocalPlayer player) {
 		for (AbstractClientPlayer other : listener.getLevel().players()) {
-			if (other != player) {
+			boolean isActor = other.getId() < 0;
+
+			if (other != player && !isActor) {
 				others.computeIfAbsent(other.getGameProfile().name(), name -> new ArrayList<>())
 						.add(new Step(tick, rounded(other.getX()), rounded(other.getY()), rounded(other.getZ())));
 			}

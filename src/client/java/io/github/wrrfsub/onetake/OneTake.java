@@ -124,7 +124,7 @@ public final class OneTake implements ClientModInitializer {
 		openEditor = replay.isPresent();
 
 		if (replay.isEmpty()) {
-			replayControls.enterWorld(minecraft);
+			replayControls.enterWorld();
 		}
 	}
 
