@@ -13,13 +13,11 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ClipContext;
@@ -84,7 +82,7 @@ public final class Editor {
 	private final Jobs jobs;
 	private final Assistants ai;
 	private final Supplier<Optional<McpServer.Guest>> guest;
-	private final Consumer<Screen> replays;
+	private final Runnable replays;
 	private final FreeCamera camera = new FreeCamera();
 	private final MusicPlayer player = new MusicPlayer();
 
@@ -116,7 +114,7 @@ public final class Editor {
 	private List<Role> rolesOfFirstShot = List.of();
 
 	public Editor(Workspace workspace, Library library, Production production, Jobs jobs, Assistants ai,
-			Supplier<Optional<McpServer.Guest>> guest, Consumer<Screen> replays) {
+			Supplier<Optional<McpServer.Guest>> guest, Runnable replays) {
 		this.workspace = workspace;
 		this.library = library;
 		this.production = production;
@@ -193,9 +191,8 @@ public final class Editor {
 		return guest.get();
 	}
 
-	/** Shows all replays, and comes back to the given screen. */
-	void showReplays(Screen parent) {
-		replays.accept(parent);
+	void showReplays() {
+		replays.run();
 	}
 
 	FreeCamera camera() {

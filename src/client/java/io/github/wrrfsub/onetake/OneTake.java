@@ -60,7 +60,7 @@ public final class OneTake implements ClientModInitializer {
 		connection = new Connection(tools);
 		Assistants ai = new Assistants(library.root(), Resources.read("chat.md") + Resources.read("guide.md"), connection::startForChat, connection::rememberAssistant);
 		replayControls = new ReplayControls(replays, connection);
-		editor = new Editor(workspace, library, production, jobs, ai, connection::guest, replayControls::show);
+		editor = new Editor(workspace, library, production, jobs, ai, connection::guest, this::showReplays);
 
 		replayControls.register();
 		KeyMapping key = KeyMappingHelper.registerKeyMapping(new KeyMapping("onetake.key.editor",
@@ -73,6 +73,13 @@ public final class OneTake implements ClientModInitializer {
 		ClientLifecycleEvents.CLIENT_STOPPING.register(minecraft -> {
 			ai.close();
 			connection.stop();
+		});
+	}
+
+	private void showReplays() {
+		replayControls.show(() -> {
+			Minecraft.getInstance().gui.setScreen(null);
+			openEditor = true;
 		});
 	}
 

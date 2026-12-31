@@ -43,7 +43,7 @@ public final class ReplaysScreen extends Screen {
 		}
 	}
 
-	private final Screen parent;
+	private final Runnable close;
 	private final Replays replays;
 	private final Consumer<String> open;
 	private final Overlay overlay = new Overlay();
@@ -56,12 +56,13 @@ public final class ReplaysScreen extends Screen {
 	private int scrolled;
 
 	/**
+	 * @param close shows what was there before
 	 * @param open called with the name of the replay the player chose
 	 * @param recordsAlways whether every session is recorded, and {@code toggle} changes that
 	 */
-	public ReplaysScreen(Screen parent, Replays replays, Consumer<String> open, BooleanSupplier recordsAlways, Runnable toggle) {
+	public ReplaysScreen(Runnable close, Replays replays, Consumer<String> open, BooleanSupplier recordsAlways, Runnable toggle) {
 		super(text("title"));
-		this.parent = parent;
+		this.close = close;
 		this.replays = replays;
 		this.open = open;
 		this.folder = new Button(overlay, Icon.FOLDER, Component.translatable("onetake.editor.open_folder"), this::openFolder).labelled();
@@ -264,6 +265,6 @@ public final class ReplaysScreen extends Screen {
 
 	@Override
 	public void onClose() {
-		minecraft.gui.setScreen(parent);
+		close.run();
 	}
 }

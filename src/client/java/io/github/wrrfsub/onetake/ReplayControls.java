@@ -16,7 +16,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -52,7 +51,7 @@ final class ReplayControls {
 	void register() {
 		ScreenEvents.AFTER_INIT.register((minecraft, screen, width, height) -> {
 			if (screen instanceof TitleScreen) {
-				Screens.getWidgets(screen).add(Button.builder(Component.translatable("onetake.replays.title"), button -> show(screen))
+				Screens.getWidgets(screen).add(Button.builder(Component.translatable("onetake.replays.title"), button -> show(() -> minecraft.gui.setScreen(screen)))
 						.bounds(width - TITLE_BUTTON_WIDTH - 4, 4, TITLE_BUTTON_WIDTH, 20).build());
 			}
 		});
@@ -66,9 +65,9 @@ final class ReplayControls {
 		});
 	}
 
-	/** Shows all replays. */
-	void show(Screen parent) {
-		Minecraft.getInstance().gui.setScreen(new ReplaysScreen(parent, replays, this::open, settings::recordsAlways, settings::toggleRecordAlways));
+	/** @param close shows what was there before the replays */
+	void show(Runnable close) {
+		Minecraft.getInstance().gui.setScreen(new ReplaysScreen(close, replays, this::open, settings::recordsAlways, settings::toggleRecordAlways));
 	}
 
 	/** Has to be called when the player has joined a world that isn't a replay. */

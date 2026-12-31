@@ -121,7 +121,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		this.message = new TextBox(text("message"), text("message.hint"), this::sendMessage);
 		this.undo = button(Icon.UNDO, "undo", editor.workspace()::undo, "Ctrl+Z");
 		this.redo = button(Icon.REDO, "redo", editor.workspace()::redo, "Ctrl+Y");
-		this.replays = button(Icon.HISTORY, "replays", () -> editor.showReplays(null), "").labelled();
+		this.replays = button(Icon.HISTORY, "replays", editor::showReplays, "").labelled();
 		this.videos = button(Icon.FOLDER, "videos", this::openVideos, "").labelled();
 		this.makeVideo = button(Icon.CLAPPER, "make_video", editor::makeVideo, "").labelled().accented().explained(text("make_video.explained"), "");
 		this.stopFilming = button(Icon.STOP, "stop", this::stopFilming, "").labelled().accented();
