@@ -48,6 +48,7 @@ public final class FilmingTest implements FabricClientGameTest {
 		Path folder = FabricLoader.getInstance().getGameDir().resolve("onetake");
 
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
+			letServerFollow(world);
 			world.getConnection().waitForChunksRender();
 			Library library = new Library(folder);
 			Workspace workspace = new Workspace(library.projects());
@@ -102,6 +103,14 @@ public final class FilmingTest implements FabricClientGameTest {
 		}
 
 		throw new AssertionError(tool + " should have refused " + arguments);
+	}
+
+	/**
+	 * The test framework lets the game wait for every tick of the server, and the server waits for the film clock, which
+	 * stands still as long as the game waits. A server that sprints doesn't look at the clock.
+	 */
+	static void letServerFollow(TestSingleplayerContext world) {
+		world.getServer().runCommand("tick sprint 1d");
 	}
 
 	static String call(ClientGameTestContext context, List<McpTool> tools, String name, String arguments) {

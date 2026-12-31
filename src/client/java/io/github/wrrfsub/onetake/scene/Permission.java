@@ -6,6 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.permissions.Permissions;
 
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
+
 /** Keeps the free camera from being used to spy on servers. */
 public final class Permission {
 	private Permission() {
@@ -19,7 +21,7 @@ public final class Permission {
 			return Optional.of("The player isn't in a world. Ask them to join one.");
 		}
 
-		if (minecraft.hasSingleplayerServer() || player.isCreative() || player.isSpectator() || isOperator(player)) {
+		if (minecraft.hasSingleplayerServer() || ReplayWorld.current().isPresent() || player.isCreative() || player.isSpectator() || isOperator(player)) {
 			return Optional.empty();
 		}
 

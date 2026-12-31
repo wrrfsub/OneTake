@@ -29,6 +29,7 @@ public final class EditorTest implements FabricClientGameTest {
 	@Override
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
+			FilmingTest.letServerFollow(world);
 			world.getConnection().waitForChunksRender();
 			long videos = count("videos");
 

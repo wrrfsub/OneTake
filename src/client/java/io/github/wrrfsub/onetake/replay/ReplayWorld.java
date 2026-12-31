@@ -128,7 +128,7 @@ public final class ReplayWorld {
 
 	/** The replay the player is in. */
 	public static Optional<ReplayWorld> current() {
-		if (current != null && current.actor != null && Minecraft.getInstance().getConnection() != current.listener) {
+		if (current != null && current.actor != null && (Minecraft.getInstance().getConnection() != current.listener || current.level() == null)) {
 			current.close();
 		}
 

@@ -14,6 +14,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.TitleScreen;
 
+import io.github.wrrfsub.onetake.editor.EditorScreen;
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.replay.Replays;
@@ -47,8 +48,10 @@ public final class RecordingTest implements FabricClientGameTest {
 				context.waitFor(minecraft -> count(replays) > before);
 			}
 
-			String story = call(context, tools, "replay", "{'open': '" + replays.names().getFirst() + "'}");
-			check(story.contains("The player is in the replay"), "the replay opens from the title screen");
+			String open = "{'open': '" + replays.names().getFirst() + "'}";
+			check(call(context, tools, "replay", open).contains("The player is in the replay"), "the replay opens from the title screen");
+			context.waitForScreen(EditorScreen.class);
+			check(call(context, tools, "replay", open).contains("The player is in the replay"), "a replay opens in a replay");
 			call(context, tools, "film", "{'name': 'again', 'seconds': 1, 'draft': true, 'force': true, 'replay_start': 1, 'follow': {}, 'keyframes': [{'position': [0, 2, -4]}]}");
 			check(workspace.project().shots().getFirst().effects().moment() == 1, "the shot shows the replay");
 			context.takeScreenshot("replay");
