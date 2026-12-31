@@ -18,13 +18,13 @@ A short: 1080 x 1920, 15 to 30 s, 8 to 14 shots.
 - The end: the result or the name of the place, short. If the last picture fits the first, it loops.
 - compose: hype or happy at 120 or 160, intro 1, build 1, drop 8, end 2.
 
-A trailer: 1920 x 1080, 30 to 50 s, 10 to 16 shots.
+A trailer: 1920 x 1080, or 1920 x 804 for the wide picture of the cinema, 30 to 50 s, 10 to 16 shots.
 - Open wide and calm, two bars per shot. Then somebody arrives, close to the camera.
 - The build gets faster: feet, hands, faces, gates.
 - The drop: one bar per shot, action from all sides, low and near.
 - A break: one slow, quiet and beautiful picture.
-- The last drop, then a long end of four bars: a big wide picture with the pixel title or the logo, fireworks and people.
-- compose: epic at 100, intro 4, build 2, drop 8, break 2, drop 4, end 4.
+- The last drop, then the end: a big picture with the pixel title or the logo, fireworks and people.
+- compose: epic at 100, intro 4, build 2, drop 8, break 2, drop 4, end 2.
 
 A calm film of a build: calm at 80, shots of one or two bars, warm or dream look, morning to evening, clean text.
 
@@ -44,7 +44,7 @@ Positions are for somebody who walks north to a gate at [0, 64, 0]; move them to
 - Lightning: weather thunder, night look, lightning on the tower on the beat.
 - Time-lapse: the camera stands or moves very little, time 11000 to time_end 14000, world_speed 4.
 - Frozen: world_speed 0 in the middle of a jump or a fight, while the camera moves around it. Once per video.
-- End: symmetrical and wide, camera slowly back, title over the sky, fireworks every 0.3 to 0.6 s left and right of it, 10 to 30 blocks up, people in front.
+- End: symmetrical, title over the sky, fireworks every 0.3 to 0.6 s left and right of it, 10 to 30 blocks up. People stand 3 to 8 blocks in front of the camera and fill the lower third. The camera keeps moving the whole time, 1 to 2 blocks per second. Not longer than 6 s, or split it into two shots.
 
 ## Camera
 - One movement per shot: forward, sideways, up, or around. 2 to 6 blocks per second near things, up to 20 high above the ground. In shorts it may be faster than in a trailer.
@@ -56,7 +56,7 @@ Positions are for somebody who walks north to a gate at [0, 64, 0]; move them to
 
 ## Light and colour
 - time 500 to 1500 or 10500 to 12200 gives long shadows and warm light. Noon looks flat. The sun rises in the east (positive x) and sets in the west (negative x). Keep it at the side or behind the camera, or film straight into it for silhouettes.
-- Fireworks, portals and lamps need night: 13000 to 14500 with the night look.
+- Fireworks, portals and lamps need night: 13000 to 14500 with the night look. If the pictures are too dark, which happens with shaders, use 12700 to 13000 and put lamps and people close to the camera.
 - Time only moves forward in a video, or stays the same.
 - One look for the whole video, maybe a second one for one chapter. film fits nearly everything, vivid fits shorts, warm fits builds.
 

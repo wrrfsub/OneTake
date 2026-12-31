@@ -69,6 +69,12 @@ public final class FilmingTest implements FabricClientGameTest {
 			context.setScreen(() -> null);
 
 			check(library.take("test").orElseThrow().shows(workspace.project().shots().getFirst(), new VideoSize(1280, 720, 60, false)), "the take is saved");
+			call(context, tools, "act", "{'name': 'crowd', 'path': [" + place(player, 3, 4) + ", " + place(player, 3, 12) + "], 'count': 5, 'action': 'dance'}");
+			call(context, tools, "compose", "{'name': 'song', 'parts': [{'part': 'drop', 'bars': 1}]}");
+			call(context, tools, "film", "{'name': 'effects', 'seconds': 1, 'draft': true, 'weather': 'thunder', 'look': 'film', 'title': 'Test', 'text_style': 'pixel', "
+					+ "'world_speed': 2, 'world_speed_end': 0, 'cast': [{'act': 'crowd'}], 'follow': {'who': 'crowd'}, 'force': true, "
+					+ "'effects': [{'kind': 'lightning', 'position': " + place(player, 0, 15) + "}, {'kind': 'firework', 'position': " + place(player, 0, 20) + "}], "
+					+ "'keyframes': [{'position': [0, 2, -4]}]}");
 			call(context, tools, "make_video", "{'name': 'video-" + System.currentTimeMillis() + "'}");
 			check(context.computeOnClient(GameState::of).equals(before), "the game is like it was before");
 
@@ -76,6 +82,10 @@ public final class FilmingTest implements FabricClientGameTest {
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
+	}
+
+	private static String place(BlockPos player, int east, int south) {
+		return "[" + (player.getX() + east) + ".5, " + player.getY() + ", " + (player.getZ() + south) + ".5]";
 	}
 
 	private static String view(BlockPos player, int side, int height) {
@@ -94,7 +104,7 @@ public final class FilmingTest implements FabricClientGameTest {
 		throw new AssertionError(tool + " should have refused " + arguments);
 	}
 
-	private static String call(ClientGameTestContext context, List<McpTool> tools, String name, String arguments) {
+	static String call(ClientGameTestContext context, List<McpTool> tools, String name, String arguments) {
 		JsonObject json = JsonParser.parseString(arguments).getAsJsonObject();
 		McpTool tool = tools.stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
 		CompletableFuture<ToolResult> result = CompletableFuture.supplyAsync(() -> {
@@ -113,7 +123,7 @@ public final class FilmingTest implements FabricClientGameTest {
 		}
 	}
 
-	private static void check(boolean condition, String expectation) {
+	static void check(boolean condition, String expectation) {
 		if (!condition) {
 			throw new AssertionError("Expected that " + expectation);
 		}

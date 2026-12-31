@@ -6,7 +6,8 @@
 	"entrypoints": {
 		"fabric-client-gametest": [
 			"io.github.wrrfsub.onetake.gametest.FilmingTest",
-			"io.github.wrrfsub.onetake.gametest.EditorTest"
+			"io.github.wrrfsub.onetake.gametest.EditorTest",
+			"io.github.wrrfsub.onetake.gametest.RecordingTest"
 		]
 	},
 	"depends": {
