@@ -20,11 +20,13 @@ import net.minecraft.util.Mth;
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.project.Effects;
+import io.github.wrrfsub.onetake.project.Follow;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 
 /** The settings of what is selected: a keyframe, a shot, or else the whole video. */
 final class Inspector {
@@ -90,7 +92,21 @@ final class Inspector {
 		clock(() -> shot.getAsBoolean() && shot().time() != null, "time", () -> shot().time(), (old, time) -> old.withTime(time, old.timeEnd()));
 		clock(() -> shot.getAsBoolean() && shot().timeEnd() != null, "time_end", () -> shot().timeEnd(), (old, time) -> old.withTime(old.time(), time));
 		add(shot, new Switch(text("weather"), () -> shot().clearWeather(), () -> change(old -> old.withClearWeather(!old.clearWeather()))));
-		add(shot, new Switch(text("player"), () -> shot().showPlayer(), () -> change(old -> old.withShowPlayer(!old.showPlayer()))));
+		add(() -> shot.getAsBoolean() && ReplayWorld.current().isEmpty(), new Switch(text("player"), () -> shot().showPlayer(), () -> change(old -> old.withShowPlayer(!old.showPlayer()))));
+
+		BooleanSupplier inReplay = () -> shot.getAsBoolean() && effects().moment() != null && ReplayWorld.current().isPresent();
+		heading(inReplay, () -> text("replay"));
+		effect(inReplay, "moment", 0.05, () -> effects().moment(), (old, moment) -> old.withMoment(Math.max(0, moment)), seconds());
+		add(inReplay, choice("follow", () -> effects().follow() == null ? text("follow.nobody").getString() : effects().follow().who(), menu -> {
+			menu.choice(text("follow.nobody"), "", effects().follow() == null, () -> change(old -> old.withEffects(old.effects().withFollow(null))));
+
+			for (String name : Editor.people()) {
+				boolean chosen = effects().follow() != null && effects().follow().who().equals(name);
+				menu.choice(Component.literal(name), "", chosen, () -> change(old -> old.withEffects(old.effects().withFollow(new Follow(name, true)))));
+			}
+		}));
+		add(() -> inReplay.getAsBoolean() && effects().follow() != null, new Switch(text("follow.turns"), () -> effects().follow().turns(),
+				() -> change(old -> old.withEffects(old.effects().withFollow(new Follow(old.effects().follow().who(), !old.effects().follow().turns()))))));
 
 		heading(shot, () -> text("effects"));
 		add(shot, choice("transition", () -> transition(effects().transition()), menu -> {

@@ -116,6 +116,15 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 	private static String describe(Effects effects) {
 		StringBuilder text = new StringBuilder();
 
+		if (effects.moment() != null) {
+			text.append(String.format(Locale.ROOT, ", replay_start %.2f s", effects.moment()));
+		}
+
+		if (effects.follow() != null) {
+			text.append(", follows ").append(effects.follow().who()).append(effects.follow().turns() ? " and turns with them" : "")
+					.append(" (keyframes are told for the world, not for them)");
+		}
+
 		if (effects.transition() != Transition.CUT) {
 			text.append(", transition ").append(effects.transition().name().toLowerCase(Locale.ROOT));
 		}

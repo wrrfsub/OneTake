@@ -24,6 +24,8 @@ import io.github.wrrfsub.onetake.editor.Editor;
 import io.github.wrrfsub.onetake.editor.EditorScreen;
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
+import io.github.wrrfsub.onetake.replay.Replays;
 import io.github.wrrfsub.onetake.scene.Permission;
 import io.github.wrrfsub.onetake.tool.Jobs;
 import io.github.wrrfsub.onetake.tool.Production;
@@ -36,6 +38,7 @@ public final class OneTake implements ClientModInitializer {
 	private Workspace workspace;
 	private Editor editor;
 	private Connection connection;
+	private ReplayControls replayControls;
 	private boolean openEditor;
 
 	@Override
@@ -52,15 +55,18 @@ public final class OneTake implements ClientModInitializer {
 		workspace = new Workspace(library.projects());
 		Jobs jobs = new Jobs();
 		Production production = new Production(library);
-		List<McpTool> tools = Tools.create(library, workspace, production, jobs);
+		Replays replays = new Replays(library.replays());
+		List<McpTool> tools = Tools.create(library, workspace, production, jobs, replays);
 		connection = new Connection(tools);
 		Assistants ai = new Assistants(library.root(), Resources.read("chat.md"), connection::startForChat, connection::rememberAssistant);
-		editor = new Editor(workspace, library, production, jobs, ai, connection::guest);
+		replayControls = new ReplayControls(replays, connection);
+		editor = new Editor(workspace, library, production, jobs, ai, connection::guest, replayControls::show);
 
+		replayControls.register();
 		KeyMapping key = KeyMappingHelper.registerKeyMapping(new KeyMapping("onetake.key.editor",
 				InputConstants.getKey("key.keyboard.u").getValue(), KeyMapping.Category.MISC));
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) ->
-				OneTakeCommand.register(dispatcher, connection, () -> openEditor = true));
+				OneTakeCommand.register(dispatcher, connection, replayControls, () -> openEditor = true));
 		ClientTickEvents.END_CLIENT_TICK.register(minecraft -> tick(minecraft, key));
 		ClientPlayConnectionEvents.JOIN.register((listener, sender, minecraft) -> minecraft.execute(() -> enterWorld(minecraft)));
 		ClientLifecycleEvents.CLIENT_STARTED.register(minecraft -> start(ai));
@@ -105,13 +111,22 @@ public final class OneTake implements ClientModInitializer {
 	}
 
 	private void enterWorld(Minecraft minecraft) {
+		Optional<ReplayWorld> replay = ReplayWorld.current();
+		workspace.open(replay.map(world -> "replay " + world.replay().name()).orElseGet(() -> worldName(minecraft)));
+		editor.reset();
+		openEditor = replay.isPresent();
+
+		if (replay.isEmpty()) {
+			replayControls.enterWorld(minecraft);
+		}
+	}
+
+	static String worldName(Minecraft minecraft) {
 		if (minecraft.getSingleplayerServer() != null) {
-			workspace.open(minecraft.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString());
-		} else {
-			workspace.open(minecraft.getCurrentServer() == null ? "server" : minecraft.getCurrentServer().ip);
+			return minecraft.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
 		}
 
-		editor.reset();
+		return minecraft.getCurrentServer() == null ? "server" : minecraft.getCurrentServer().ip;
 	}
 
 	private void start(Assistants ai) {

@@ -17,6 +17,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.Util;
 
 import io.github.wrrfsub.onetake.camera.CameraPose;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 
 /** Moves the camera of the game. Runs one {@link Shoot} at a time. Everything here happens on the render thread. */
 public final class Studio {
@@ -126,7 +127,7 @@ public final class Studio {
 
 	/** Frames per second the game may render at most, so it doesn't run ahead of servers that can't follow the film clock. */
 	public int framerateLimit() {
-		return Minecraft.getInstance().hasSingleplayerServer() ? Options.UNLIMITED_FRAMERATE_CUTOFF : take.shoot.fps();
+		return Minecraft.getInstance().hasSingleplayerServer() || ReplayWorld.current().isPresent() ? Options.UNLIMITED_FRAMERATE_CUTOFF : take.shoot.fps();
 	}
 
 	public Progress progress() {
@@ -142,7 +143,7 @@ public final class Studio {
 	}
 
 	public boolean showsPlayer() {
-		return take != null ? take.shoot.showPlayer() : monitor != null && monitor.showsPlayer();
+		return ReplayWorld.current().isEmpty() && (take != null ? take.shoot.showPlayer() : monitor != null && monitor.showsPlayer());
 	}
 
 	public void beginFrame() {
@@ -157,6 +158,11 @@ public final class Studio {
 
 	/** Makes the game believe that the window has the size of the picture, until {@link #endWorld}. */
 	public void beginWorld() {
+		ReplayWorld.current().ifPresent(replay -> {
+			pose().ifPresent(pose -> replay.follow(pose.position()));
+			replay.showPlayer();
+		});
+
 		if (!hasCamera()) {
 			return;
 		}

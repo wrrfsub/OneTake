@@ -8,7 +8,7 @@ enum Icon {
 	GRID('\uE0EC'), CAMERA('\uE068'), CHECK('\uE070'), ORBIT('\uE3EA'), ZOOM_IN('\uE1B5'), ZOOM_OUT('\uE1B6'), KEYBOARD('\uE283'),
 	RESTART('\uE148'), ALERT('\uE07B'), UP('\uE495'), RIGHT('\uE494'), LEFT('\uE493'), EYE('\uE0BE'), WRENCH('\uE1B0'),
 	PANEL('\uE435'), STEP_BACK('\uE3EC'), STEP_FORWARD('\uE3ED'), PREVIOUS('\uE162'), NEXT('\uE163'), SEARCH('\uE154'), CLOCK('\uE08B'), USER('\uE19E'),
-	USERS('\uE1A3'), RECORD('\uE348'), TEXT('\uE197'), IMAGE('\uE0F9');
+	USERS('\uE1A3'), RECORD('\uE348'), TEXT('\uE197'), IMAGE('\uE0F9'), HISTORY('\uE1F4'), GAUGE('\uE1BE'), EXIT('\uE111'), PALETTE('\uE1DC'), WAND('\uE35A');
 
 	private final String text;
 

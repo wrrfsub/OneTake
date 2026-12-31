@@ -13,11 +13,13 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.ClipContext;
@@ -28,8 +30,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.github.wrrfsub.onetake.acting.Cast;
+import io.github.wrrfsub.onetake.acting.Performance;
 import io.github.wrrfsub.onetake.acting.Recorder;
-import io.github.wrrfsub.onetake.camera.CameraPath;
+import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
@@ -38,11 +41,14 @@ import io.github.wrrfsub.onetake.mcp.McpServer;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
 import io.github.wrrfsub.onetake.project.Effects;
+import io.github.wrrfsub.onetake.project.Follow;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.ShotCamera;
 import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.studio.Studio;
 import io.github.wrrfsub.onetake.tool.Jobs;
 import io.github.wrrfsub.onetake.tool.Production;
@@ -57,8 +63,12 @@ public final class Editor {
 	private static final double NEXT_KEYFRAME_SECONDS = 3;
 	private static final double FOCUS_DISTANCE = 64;
 	private static final double DEFAULT_FOCUS_DISTANCE = 12;
+	private static final double IN_VIEW_DEGREES = 15;
+	private static final double HEAD_HEIGHT = 1.5;
+	private static final float FOLLOWING_FOV = 60;
 	private static final int INSPECTED_FPS = 20;
 	private static final double SAME_TIME = 0.02;
+	private static final double SAME_MOMENT = 0.3;
 	private static final double SECOND = 1_000_000_000;
 	private static final long NOTICE_MILLIS = 8000;
 
@@ -68,6 +78,7 @@ public final class Editor {
 	private final Jobs jobs;
 	private final Assistants ai;
 	private final Supplier<Optional<McpServer.Guest>> guest;
+	private final Consumer<Screen> replays;
 	private final FreeCamera camera = new FreeCamera();
 	private final MusicPlayer player = new MusicPlayer();
 
@@ -78,10 +89,13 @@ public final class Editor {
 	private boolean playing;
 	private boolean looping;
 	private boolean addingKeyframes;
+	private boolean isNew;
+	private boolean browsing;
+	private double browsingSpeed = 1;
 	private long lastFrame;
 
 	private Shot pathShot;
-	private CameraPath path;
+	private ShotCamera shotCamera;
 	private Project checkedProject;
 	private Set<String> filmed = Set.of();
 	private String heardMusic;
@@ -96,13 +110,14 @@ public final class Editor {
 	private List<Role> rolesOfFirstShot = List.of();
 
 	public Editor(Workspace workspace, Library library, Production production, Jobs jobs, Assistants ai,
-			Supplier<Optional<McpServer.Guest>> guest) {
+			Supplier<Optional<McpServer.Guest>> guest, Consumer<Screen> replays) {
 		this.workspace = workspace;
 		this.library = library;
 		this.production = production;
 		this.jobs = jobs;
 		this.ai = ai;
 		this.guest = guest;
+		this.replays = replays;
 	}
 
 	/** Forgets what was selected, because the player is in another world now. */
@@ -112,16 +127,24 @@ public final class Editor {
 		playhead = 0;
 		flying = true;
 		playing = false;
+		browsing = ReplayWorld.current().isPresent();
+		isNew = true;
 		ai.startOver();
 		recorder = null;
 		rolesOfFirstShot = List.of();
 	}
 
 	void open(CameraPose player) {
-		if (project().shots().isEmpty()) {
+		if (isNew && browsing) {
+			Track track = ReplayWorld.current().orElseThrow().replay().track(Follow.PLAYER).orElseThrow();
+			camera.moveTo(viewOf(track, Angle.BEHIND, 0).pose());
+			flying = true;
+		} else if (project().shots().isEmpty() || browsing) {
 			camera.moveTo(player);
 			flying = true;
 		}
+
+		isNew = false;
 
 		lastFrame = System.nanoTime();
 		ai.current().prepare();
@@ -158,6 +181,11 @@ public final class Editor {
 		return guest.get();
 	}
 
+	/** Shows all replays, and comes back to the given screen. */
+	void showReplays(Screen parent) {
+		replays.accept(parent);
+	}
+
 	FreeCamera camera() {
 		return camera;
 	}
@@ -168,8 +196,14 @@ public final class Editor {
 		double seconds = Math.min(0.1, (now - lastFrame) / SECOND);
 		lastFrame = now;
 
+		if (Studio.get().isFilming()) {
+			playing = false;
+			player.stop();
+			return seconds;
+		}
+
 		if (playing) {
-			playhead += seconds;
+			playOn(seconds);
 
 			if (playhead >= project().seconds()) {
 				playhead = project().seconds();
@@ -182,9 +216,80 @@ public final class Editor {
 		}
 
 		playhead = Math.min(playhead, project().seconds());
+
+		if (!playing) {
+			now().ifPresent(this::showMoment);
+		}
+
 		workspace.setFocus(focus());
 		noticeFinishedVideo();
 		return seconds;
+	}
+
+	/** In replays, the timeline follows the replay, so the picture and the camera fit together. */
+	private void playOn(double seconds) {
+		Project.Moment now = now().orElseThrow();
+		Double moment = now.shot().effects().moment();
+		double speed = now.shot().effects().speed();
+		ReplayWorld replay = ReplayWorld.current().orElse(null);
+
+		if (replay != null && moment != null && speed > 0 && moment + now.second() * speed < replay.info().seconds() - SAME_TIME) {
+			double second = (replay.second() - moment) / speed;
+
+			if (Math.abs(second - now.second()) < SAME_MOMENT && replay.isPlaying()) {
+				playhead += Math.max(0, second - now.second());
+				return;
+			}
+
+			replay.seek(moment + now.second() * speed);
+			replay.play(speed);
+		} else if (replay != null) {
+			replay.pause();
+		}
+
+		playhead += seconds;
+	}
+
+	/** Lets the replay show what the shot shows. */
+	private void showMoment(Project.Moment now) {
+		Double moment = now.shot().effects().moment();
+
+		if (moment != null) {
+			ReplayWorld.current().ifPresent(replay -> replay.seek(moment + now.second() * now.shot().effects().speed()));
+		}
+	}
+
+	/** Whether the player looks around in the replay instead of the timeline. */
+	boolean isBrowsing() {
+		return browsing;
+	}
+
+	/** Goes to a moment of the replay, with a camera that can fly. */
+	void browse(double second) {
+		ReplayWorld.current().ifPresent(replay -> {
+			boolean wasPlaying = browsing && replay.isPlaying();
+			startBrowsing();
+			replay.seek(Math.clamp(second, 0, replay.info().seconds()));
+
+			if (wasPlaying) {
+				replay.play(browsingSpeed);
+			}
+		});
+	}
+
+	private void startBrowsing() {
+		startFlying();
+		pause();
+		browsing = true;
+	}
+
+	double browsingSpeed() {
+		return browsingSpeed;
+	}
+
+	void setBrowsingSpeed(double speed) {
+		browsingSpeed = speed;
+		ReplayWorld.current().filter(replay -> browsing && replay.isPlaying()).ifPresent(replay -> replay.play(speed));
 	}
 
 	double playhead() {
@@ -194,6 +299,7 @@ public final class Editor {
 	void seek(double second) {
 		boolean wasPlaying = playing;
 		pause();
+		browsing = false;
 		playhead = Math.clamp(second, 0, project().seconds());
 		flying = project().shots().isEmpty();
 		selectedKey = -1;
@@ -205,7 +311,7 @@ public final class Editor {
 	}
 
 	boolean isPlaying() {
-		return playing;
+		return playing || browsing && ReplayWorld.current().filter(ReplayWorld::isPlaying).isPresent();
 	}
 
 	boolean isLooping() {
@@ -219,6 +325,12 @@ public final class Editor {
 	/** @param frames negative to go back */
 	void step(int frames) {
 		pause();
+
+		if (browsing) {
+			browse(ReplayWorld.current().map(ReplayWorld::second).orElse(0.0) + (double) frames / Performance.TICKS_PER_SECOND);
+			return;
+		}
+
 		seek(playhead + (double) frames / project().size().fps());
 	}
 
@@ -248,8 +360,10 @@ public final class Editor {
 	}
 
 	void togglePlaying() {
-		if (playing) {
+		if (isPlaying()) {
 			pause();
+		} else if (browsing) {
+			ReplayWorld.current().ifPresent(replay -> replay.play(browsingSpeed));
 		} else {
 			if (playhead >= project().seconds() - 0.01) {
 				playhead = 0;
@@ -267,6 +381,7 @@ public final class Editor {
 		}
 
 		flying = false;
+		browsing = false;
 		playing = true;
 
 		if (project.music() != null) {
@@ -278,25 +393,29 @@ public final class Editor {
 	void pause() {
 		playing = false;
 		player.stop();
+
+		if (!Studio.get().isFilming()) {
+			ReplayWorld.current().ifPresent(ReplayWorld::pause);
+		}
 	}
 
-	/** The shot at the playhead. */
+	/** The shot at the playhead, if the picture shows it. */
 	Optional<Project.Moment> now() {
-		return project().at(playhead);
+		return browsing ? Optional.empty() : project().at(playhead);
 	}
 
 	CameraPose pose() {
 		Optional<Project.Moment> now = flying ? Optional.empty() : now();
-		return now.map(moment -> moment.shot().poseAt(pathOf(moment.shot()), moment.second())).orElse(camera.pose());
+		return now.map(moment -> cameraOf(moment.shot()).poseAt(moment.second())).orElse(camera.pose());
 	}
 
-	CameraPath pathOf(Shot shot) {
+	ShotCamera cameraOf(Shot shot) {
 		if (shot != pathShot) {
-			path = shot.path();
+			shotCamera = production.camera(shot);
 			pathShot = shot;
 		}
 
-		return path;
+		return shotCamera;
 	}
 
 	boolean isFlying() {
@@ -337,9 +456,9 @@ public final class Editor {
 	 * does something else.
 	 */
 	void setKeyframe() {
-		Optional<Project.Moment> now = now();
+		Optional<Project.Moment> now = project().at(playhead);
 
-		if (now.isEmpty()) {
+		if (now.isEmpty() || browsing && !addingKeyframes) {
 			addShot();
 			return;
 		}
@@ -360,7 +479,15 @@ public final class Editor {
 		double at = now.get().second();
 
 		if (addingKeyframes) {
-			shot = shot.keys().size() > 1 ? shot.extended(NEXT_KEYFRAME_SECONDS) : shot;
+			double last = shot.keys().getLast().at();
+			double inReplay = secondInReplay(shot);
+
+			if (inReplay > last + Shot.MIN_SECONDS) {
+				shot = shot.extended(inReplay - shot.seconds());
+			} else {
+				shot = shot.keys().size() > 1 ? shot.extended(NEXT_KEYFRAME_SECONDS) : shot;
+			}
+
 			at = shot.seconds();
 		}
 
@@ -379,6 +506,13 @@ public final class Editor {
 		notify(Component.translatable("onetake.editor.keyframe_added", selectedKey + 1));
 	}
 
+	/** @return how far the replay is after the start of the shot, in seconds of the shot */
+	private double secondInReplay(Shot shot) {
+		Effects effects = shot.effects();
+		return effects.moment() == null || effects.speed() == 0 ? 0
+				: ReplayWorld.current().map(replay -> (replay.second() - effects.moment()) / effects.speed()).orElse(0.0);
+	}
+
 	/** Lets the selected keyframe show what the camera sees now. */
 	void useView() {
 		addingKeyframes = false;
@@ -395,23 +529,89 @@ public final class Editor {
 			playhead += NEW_SHOT_SECONDS - 1.0 / project().size().fps();
 			flying = true;
 			addingKeyframes = true;
-			notify(Component.translatable("onetake.editor.shot_started"));
+			browsing = ReplayWorld.current().isPresent();
+			notify(Component.translatable(browsing ? "onetake.editor.shot_started_replay" : "onetake.editor.shot_started"));
 		}
 	}
 
-	/** Adds a shot that moves the camera around what is in the middle of the picture. */
+	/** Adds a shot that moves the camera around what is in the middle of the picture. In replays, it goes along if that is a player. */
 	void addMove(Move move) {
 		CameraPose view = pose();
-		List<Key> keys = Shot.steady(move.views(view, focusOf(view)), move.seconds(), Easing.BOTH);
+		Optional<Person> person = personInView(view);
+		Vec3 focus = person.map(Person::head).orElseGet(() -> focusOf(view));
+		List<Key> keys = Shot.steady(move.views(view, focus), move.seconds(), Easing.BOTH);
+		Effects effects = effectsOfNext();
 
-		if (insert(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, true, effectsOfNext().roles().isEmpty(), null, effectsOfNext()))) {
-			flying = false;
+		if (person.isPresent()) {
+			keys = keys.stream().map(key -> new Key(key.at(), person.get().along(key))).toList();
+			effects = effects.withFollow(new Follow(person.get().name(), false));
+		}
+
+		addAndPlay(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, true, effects.roles().isEmpty(), null, effects));
+	}
+
+	/** Adds a shot in which the camera goes along with somebody in the replay. */
+	void follow(String who, Angle angle) {
+		ReplayWorld replay = ReplayWorld.current().orElseThrow();
+		Track track = replay.replay().track(who).orElseThrow();
+		double moment = replay.second();
+		addAndPlay(new Shot(project().freeName(), Angle.SECONDS, List.of(new Key(0, viewOf(track, angle, moment))), Easing.NONE, null, null, true, false, null,
+				effectsOfNext().withFollow(new Follow(who, true))));
+	}
+
+	private static Keyframe viewOf(Track track, Angle angle, double second) {
+		return new Keyframe(track.toWorld(angle.offset(), second, true), track.toWorld(angle.target(), second, true), FOLLOWING_FOV);
+	}
+
+	private void addAndPlay(Shot shot) {
+		if (insert(shot)) {
 			play();
 		}
 	}
 
+	/** @param second when they are looked at, in the replay */
+	private record Person(String name, Track track, double second) {
+		private Vec3 head() {
+			return track.positionAt(second).add(0, HEAD_HEIGHT, 0);
+		}
+
+		/** The same view, moved to where they are when the camera gets there. */
+		private Keyframe along(Key key) {
+			Vec3 moved = track.positionAt(second + key.at()).subtract(track.positionAt(second));
+			return new Keyframe(key.view().position().add(moved), key.view().target().add(moved), key.view().fov(), key.view().roll());
+		}
+	}
+
+	/** The player in the replay who is in the middle of the picture. */
+	private static Optional<Person> personInView(CameraPose view) {
+		ReplayWorld replay = ReplayWorld.current().orElse(null);
+
+		if (replay == null) {
+			return Optional.empty();
+		}
+
+		return people().stream()
+				.map(name -> new Person(name, replay.replay().track(name).orElseThrow(), replay.second()))
+				.filter(person -> person.head().distanceTo(view.position()) < FOCUS_DISTANCE && degreesFromMiddle(view, person) < IN_VIEW_DEGREES)
+				.min(Comparator.comparingDouble(person -> degreesFromMiddle(view, person)));
+	}
+
+	private static double degreesFromMiddle(CameraPose view, Person person) {
+		return view.degreesTo(CameraPose.lookingAt(view.position(), person.head(), view.fov(), 0));
+	}
+
+	/** The players in the replay, first the one who recorded it. */
+	static List<String> people() {
+		return ReplayWorld.current().map(replay -> Stream.concat(Stream.of(replay.info().playerName()), replay.replay().others().stream()).toList())
+				.orElse(List.of());
+	}
+
 	/** Players that were recorded go on in the next shot, so it can show them from another side. */
 	private Effects effectsOfNext() {
+		return effectsOfNextRoles().withMoment(ReplayWorld.current().map(ReplayWorld::second).orElse(null));
+	}
+
+	private Effects effectsOfNextRoles() {
 		return now().map(now -> Effects.NONE.withRoles(now.shot().effects().after(now.shot().seconds()).roles()))
 				.orElseGet(() -> Effects.NONE.withRoles(rolesOfFirstShot));
 	}
@@ -545,8 +745,11 @@ public final class Editor {
 			return false;
 		}
 
-		pause();
-		int index = now().map(now -> now.index() + 1).orElse(0);
+		if (!browsing) {
+			pause();
+		}
+
+		int index = project.at(playhead).map(now -> now.index() + 1).orElse(0);
 		workspace.change(old -> old.withShotAt(index, shot));
 		select(index);
 		playhead = project().startOf(index);
@@ -582,7 +785,7 @@ public final class Editor {
 		}
 
 		int index = now.get().index();
-		List<Shot> parts = now.get().shot().split(second, project().freeName());
+		List<Shot> parts = now.get().shot().split(second, Keyframe.of(cameraOf(now.get().shot()).steadyPoseAt(second)), project().freeName());
 		workspace.change(old -> old.withShot(index, shot -> parts.getFirst()).withShotAt(index + 1, parts.getLast()));
 		select(index + 1);
 	}
@@ -658,7 +861,7 @@ public final class Editor {
 	List<String> problemsOf(Shot shot) {
 		if (shot != inspectedShot) {
 			inspectedShot = shot;
-			pathProblems = Production.pathProblems(shot, INSPECTED_FPS);
+			pathProblems = production.pathProblems(shot, INSPECTED_FPS);
 		}
 
 		return pathProblems;

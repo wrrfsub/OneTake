@@ -43,6 +43,11 @@ public final class Recorder {
 		return new Performance(moments, outfits, null).trimmed();
 	}
 
+	/** With the time in which nothing happens. */
+	public Performance untrimmed() {
+		return new Performance(moments, outfits, null);
+	}
+
 	/** What the player wears and holds right now. */
 	public static Map<EquipmentSlot, JsonElement> outfitOf(LocalPlayer player) {
 		Map<EquipmentSlot, JsonElement> outfit = new EnumMap<>(EquipmentSlot.class);

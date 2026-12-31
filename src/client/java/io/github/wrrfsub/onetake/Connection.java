@@ -95,6 +95,23 @@ final class Connection {
 		}
 	}
 
+	synchronized boolean recordsAlways() {
+		try {
+			return settings().recordAlways();
+		} catch (IOException e) {
+			LOGGER.warn("OneTake can't read its settings", e);
+			return false;
+		}
+	}
+
+	synchronized void toggleRecordAlways() {
+		try {
+			save(settings().withRecordAlways(!settings().recordAlways()));
+		} catch (IOException e) {
+			LOGGER.warn("OneTake can't save its settings", e);
+		}
+	}
+
 	private void start() throws IOException {
 		if (server == null) {
 			String version = FabricLoader.getInstance().getModContainer("onetake").orElseThrow().getMetadata().getVersion().getFriendlyString();

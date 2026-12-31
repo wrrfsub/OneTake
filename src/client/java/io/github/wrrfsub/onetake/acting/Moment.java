@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 public record Moment(Vec3 position, float yaw, float bodyYaw, float pitch, float stride, float pace, float swing, boolean offhand,
 		float swim, Pose pose, boolean gliding, int using, int outfit) {
 	/** Further than anybody moves in a tick, so it has to be a teleport. */
-	private static final double JUMP = 8;
+	static final double JUMP = 8;
 
 	Moment towards(Moment next, float t) {
 		if (position.distanceTo(next.position) > JUMP) {

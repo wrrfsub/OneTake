@@ -4,13 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 import io.github.wrrfsub.onetake.acting.Performance;
+import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
 import io.github.wrrfsub.onetake.project.Effects;
+import io.github.wrrfsub.onetake.project.Follow;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
@@ -18,6 +21,7 @@ import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.video.ContactSheet;
 import io.github.wrrfsub.onetake.video.Library;
 import io.github.wrrfsub.onetake.video.Take;
@@ -25,7 +29,7 @@ import io.github.wrrfsub.onetake.video.Take;
 final class FilmTool extends RecordTool<FilmTool.Input> {
 	record Input(String name, Integer place, List<View> keyframes, Double seconds, String easing, Double time, Double timeEnd,
 			Boolean clearWeather, Boolean showPlayer, String picture, String title, String subtitle, Double worldSpeed, Double shake,
-			String transition, List<Member> cast, Boolean force) {
+			String transition, List<Member> cast, Double replayStart, Followed follow, Boolean force) {
 	}
 
 	record Member(String act, Double start) {
@@ -68,7 +72,7 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		});
 	}
 
-	private Shot shot(Input input) {
+	private Shot shot(Input input) throws Exception {
 		String name = Arguments.fileName("name", input.name());
 		double seconds = Arguments.number("seconds", input.seconds(), Shot.MIN_SECONDS, Shot.MAX_SECONDS);
 		Easing easing = Arguments.choice("easing", input.easing(), Easing.class, Easing.NONE);
@@ -80,11 +84,22 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 			throw new ToolException("time_end needs time as well.");
 		}
 
-		return new Shot(name, seconds, keys(views, seconds, easing), easing, time, timeEnd,
+		return new Shot(name, seconds, keys(input, views, seconds, easing), easing, time, timeEnd,
 				Arguments.flag(input.clearWeather(), true), Arguments.flag(input.showPlayer(), false), input.picture(), effects(input));
 	}
 
-	private Effects effects(Input input) {
+	/** Where the shot starts in the replay, or null outside of replays. */
+	private static Double moment(Input input) throws Exception {
+		Optional<Double> end = Game.call(() -> ReplayWorld.current().map(replay -> replay.info().seconds()));
+
+		if (end.isEmpty()) {
+			return null;
+		}
+
+		return Arguments.number("replay_start", input.replayStart(), 0, end.get());
+	}
+
+	private Effects effects(Input input) throws Exception {
 		List<Role> roles = new ArrayList<>();
 
 		if (input.cast() != null && !input.cast().isEmpty()) {
@@ -101,10 +116,14 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 				Arguments.number("world_speed", input.worldSpeed(), 0, Effects.MAX_SPEED, 1),
 				Arguments.number("shake", input.shake(), 0, 1, 0),
 				Arguments.choice("transition", input.transition(), Transition.class, Transition.CUT),
-				null, null, roles).withText(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()));
+				null, null, roles, moment(input), input.follow() == null ? null : input.follow().follow()).withText(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()));
 	}
 
-	private static List<Key> keys(List<View> views, double seconds, Easing easing) {
+	private List<Key> keys(Input input, List<View> views, double seconds, Easing easing) throws Exception {
+		if (input.follow() != null) {
+			return followingKeys(input, views, seconds);
+		}
+
 		List<Keyframe> keyframes = new ArrayList<>();
 
 		for (View view : views) {
@@ -127,8 +146,35 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		return keys;
 	}
 
-	private static void refuseProblems(Shot shot, int fps) throws Exception {
-		List<String> problems = Game.callWithCamera(() -> Production.pathProblems(shot, fps));
+	/** The views are told from where somebody stands, who is somewhere else at each of them. */
+	private List<Key> followingKeys(Input input, List<View> views, double seconds) throws Exception {
+		Follow follow = input.follow().follow();
+		Double moment = moment(input);
+		double start = moment == null ? startOf(input, follow.who()) : moment;
+		Track track = moment == null ? new Track(library.performance(follow.who()).orElseThrow()) : Followed.inReplay(follow.who());
+		double speed = Arguments.number("world_speed", input.worldSpeed(), 0, Effects.MAX_SPEED, 1);
+		List<Key> keys = new ArrayList<>();
+		double earliest = 0;
+
+		for (int i = 0; i < views.size(); i++) {
+			String name = "Keyframe " + (i + 1);
+			double steady = views.size() == 1 ? 0 : seconds * i / (views.size() - 1);
+			double at = Arguments.number(name + " at", views.get(i).at(), earliest, seconds, Math.max(earliest, steady));
+			keys.add(new Key(at, input.follow().place(views.get(i), name, track, start + at * speed)));
+			earliest = at + Shot.MIN_KEY_DISTANCE;
+		}
+
+		return keys;
+	}
+
+	private static double startOf(Input input, String act) {
+		return (input.cast() == null ? List.<Member>of() : input.cast()).stream().filter(member -> act.equals(member.act())).findFirst()
+				.map(member -> member.start() == null ? 0 : member.start())
+				.orElseThrow(() -> new ToolException("follow needs somebody who is in the cast of the shot."));
+	}
+
+	private void refuseProblems(Shot shot, int fps) throws Exception {
+		List<String> problems = Game.callWithCamera(() -> production.pathProblems(shot, fps));
 
 		if (!problems.isEmpty()) {
 			throw new ToolException("Nothing was filmed, because of this:\n- " + String.join("\n- ", problems)

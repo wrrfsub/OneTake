@@ -32,7 +32,7 @@ public final class Library {
 	public Library(Path root) throws IOException {
 		this.root = root;
 
-		for (Path folder : List.of(takes(), media(), videos(), programs(), performances())) {
+		for (Path folder : List.of(takes(), media(), videos(), programs(), performances(), replays())) {
 			Files.createDirectories(folder);
 		}
 	}
@@ -84,6 +84,11 @@ public final class Library {
 
 		Take take = Json.GSON.fromJson(Files.readString(info), Take.class);
 		return Optional.ofNullable(take).filter(saved -> saved.shot() != null && saved.size() != null);
+	}
+
+	/** Where recorded gameplay is saved. */
+	public Path replays() {
+		return root.resolve("replays");
 	}
 
 	/** Where recorded players are saved. */

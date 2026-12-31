@@ -112,7 +112,10 @@ class WorkspaceTest {
 		Shot whole = shot("a", 6).withKeys(List.of(
 				new Key(0, view(new Vec3(0, 70, 0))), new Key(2, view(new Vec3(10, 72, 0))), new Key(6, view(new Vec3(40, 75, 5)))))
 				.withTime(1000.0, 7000.0);
-		List<Shot> parts = whole.split(3, "b");
+		ShotCamera camera = new ShotCamera(whole);
+		List<Shot> parts = whole.split(3, Keyframe.of(camera.poseAt(3)), "b");
+		ShotCamera first = new ShotCamera(parts.getFirst());
+		ShotCamera last = new ShotCamera(parts.getLast());
 
 		assertEquals(List.of("a", "b"), parts.stream().map(Shot::name).toList());
 		assertEquals(6, parts.getFirst().seconds() + parts.getLast().seconds());
@@ -120,12 +123,12 @@ class WorkspaceTest {
 		assertEquals(4000, parts.getLast().time());
 
 		for (double second = 0; second <= 6; second += 0.5) {
-			Vec3 expected = whole.poseAt(second).position();
-			Vec3 actual = second < 3 ? parts.getFirst().poseAt(second).position() : parts.getLast().poseAt(second - 3).position();
+			Vec3 expected = camera.poseAt(second).position();
+			Vec3 actual = second < 3 ? first.poseAt(second).position() : last.poseAt(second - 3).position();
 			assertEquals(0, expected.distanceTo(actual), 0.6, "at " + second);
 		}
 
-		assertThrows(IllegalArgumentException.class, () -> whole.split(0.1, "b"));
+		assertThrows(IllegalArgumentException.class, () -> whole.split(0.1, whole.keys().getFirst().view(), "b"));
 	}
 
 	@Test
@@ -137,11 +140,11 @@ class WorkspaceTest {
 
 	@Test
 	void theSecondPartOfASplitShotContinuesTheFirst() {
-		Effects effects = new Effects(0.5, 0.3, Transition.FLASH, "Title", null, List.of(new Role("walk", 2)));
-		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, "b");
+		Effects effects = new Effects(0.5, 0.3, Transition.FLASH, "Title", null, List.of(new Role("walk", 2)), 10.0, null);
+		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, key(0).view(), "b");
 
 		assertEquals(effects, parts.getFirst().effects());
-		assertEquals(new Effects(0.5, 0.3, Transition.CUT, null, null, List.of(new Role("walk", 4))), parts.getLast().effects());
+		assertEquals(new Effects(0.5, 0.3, Transition.CUT, null, null, List.of(new Role("walk", 4)), 12.0, null), parts.getLast().effects());
 	}
 
 	@Test

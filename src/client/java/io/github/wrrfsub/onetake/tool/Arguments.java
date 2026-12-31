@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.OptionalDouble;
 
 import net.minecraft.world.phys.Vec3;
@@ -47,7 +48,7 @@ final class Arguments {
 	}
 
 	static Vec3 position(String name, List<Double> value) {
-		if (value == null || value.size() != 3 || value.contains(null)) {
+		if (value == null || value.size() != 3 || value.stream().anyMatch(Objects::isNull)) {
 			throw new ToolException(name + " has to be [x, y, z].");
 		}
 

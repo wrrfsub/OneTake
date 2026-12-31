@@ -5,12 +5,18 @@ import net.minecraft.client.multiplayer.ClientChunkCache;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.world.level.ChunkPos;
 
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
+
 final class Terrain {
 	private Terrain() {
 	}
 
 	/** Chunks the player should see, but which the server hasn't sent. */
 	static int missingChunks(Minecraft minecraft) {
+		if (ReplayWorld.current().isPresent()) {
+			return 0;
+		}
+
 		ClientChunkCache chunks = minecraft.level.getChunkSource();
 		ChunkPos center = minecraft.player.chunkPosition();
 		int distance = minecraft.options.getEffectiveRenderDistance();

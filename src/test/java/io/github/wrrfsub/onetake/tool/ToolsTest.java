@@ -25,6 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.replay.Replays;
 import io.github.wrrfsub.onetake.video.Library;
 
 class ToolsTest {
@@ -35,7 +36,7 @@ class ToolsTest {
 	@BeforeEach
 	void open() throws IOException {
 		Library library = new Library(folder);
-		tools = Tools.create(library, new Workspace(library.projects()), new Production(library), new Jobs());
+		tools = Tools.create(library, new Workspace(library.projects()), new Production(library), new Jobs(), new Replays(library.replays()));
 	}
 
 	@ParameterizedTest
@@ -86,7 +87,7 @@ class ToolsTest {
 
 	@Test
 	void namesAreUnique() {
-		assertEquals(10, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(11, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {

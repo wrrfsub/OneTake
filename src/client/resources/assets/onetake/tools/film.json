@@ -1,7 +1,7 @@
 {
 	"name": "film",
 	"title": "Film a shot",
-	"description": "Puts a shot on the timeline and films it, with a camera that flies smoothly through the keyframes. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. The same name replaces the shot.",
+	"description": "Puts a shot on the timeline and films it, with a camera that flies smoothly through the keyframes. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. The same name replaces the shot. In a replay it films what happened there.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
@@ -33,7 +33,7 @@
 							},
 							"minItems": 3,
 							"maxItems": 3,
-							"description": "Where the camera is, as [x, y, z]."
+							"description": "Where the camera is, as [x, y, z]. With follow, as [right, up, forward] of the feet of who it follows."
 						},
 						"target": {
 							"type": "array",
@@ -42,7 +42,7 @@
 							},
 							"minItems": 3,
 							"maxItems": 3,
-							"description": "The point the camera looks at, as [x, y, z]."
+							"description": "The point the camera looks at, as [x, y, z]. With follow, as [right, up, forward] and by default their head."
 						},
 						"fov": {
 							"type": "number",
@@ -58,8 +58,7 @@
 						}
 					},
 					"required": [
-						"position",
-						"target"
+						"position"
 					],
 					"additionalProperties": false
 				},
@@ -121,7 +120,7 @@
 				"type": "number",
 				"minimum": 0,
 				"maximum": 8,
-				"description": "How fast time goes by in the world, not for the camera. 0.25 is slow motion, 0 freezes everything while the camera moves, 4 makes creatures and water hurry. Only works in singleplayer. Default 1."
+				"description": "How fast time goes by in the world, not for the camera. 0.25 is slow motion, 0 freezes everything while the camera moves, 4 makes creatures and water hurry. Works in singleplayer and in replays. Default 1."
 			},
 			"shake": {
 				"type": "number",
@@ -160,6 +159,26 @@
 					"additionalProperties": false
 				},
 				"description": "Players who move through this shot. Acts come from the act tool, or the player recorded them in the editor."
+			},
+			"replay_start": {
+				"type": "number",
+				"minimum": 0,
+				"description": "Needed in replays, and only there: the second of the replay at which the shot starts. The shot then shows seconds times world_speed of it. Several shots can show the same moment from different sides."
+			},
+			"follow": {
+				"type": "object",
+				"properties": {
+					"who": {
+						"type": "string",
+						"description": "Name of a player in the replay, player for whoever recorded it, or outside of replays the name of an act in the cast. Default player."
+					},
+					"turns": {
+						"type": "boolean",
+						"description": "Whether the camera goes around them when they turn, so it stays behind or in front of them. False keeps it on the same side of the world, which is calmer when they turn a lot. Default true."
+					}
+				},
+				"additionalProperties": false,
+				"description": "The camera moves along with somebody, and the keyframes are told from where they are at that time instead of with coordinates of the world. One keyframe at [0, 2, -4] flies behind them, [0, 1.5, 3] looks into their face, [2.5, 0.4, 0] runs beside their feet. Two keyframes move the camera from one side of them to the other."
 			},
 			"force": {
 				"type": "boolean",

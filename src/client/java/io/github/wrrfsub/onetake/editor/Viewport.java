@@ -8,12 +8,12 @@ import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
-import io.github.wrrfsub.onetake.camera.CameraPath;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.project.Fade;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.ShotCamera;
 import io.github.wrrfsub.onetake.studio.Studio;
 import io.github.wrrfsub.onetake.video.Card;
 
@@ -134,10 +134,10 @@ final class Viewport extends AbstractWidget {
 
 	private void drawPath(GuiGraphicsExtractor graphics, Area frame, Shot shot) {
 		CameraPose pose = editor.pose();
-		CameraPath path = editor.pathOf(shot);
+		ShotCamera camera = editor.cameraOf(shot);
 
 		for (int i = 0; i <= PATH_DOTS; i++) {
-			Point point = project(pose, frame, path.poseAt((double) i / PATH_DOTS).position());
+			Point point = project(pose, frame, camera.steadyPoseAt(shot.seconds() * i / PATH_DOTS).position());
 
 			if (point != null) {
 				Paint.dot(graphics, (int) point.x() - 1, (int) point.y(), 3, 0xD0F1EEE8);

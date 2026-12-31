@@ -21,6 +21,7 @@ import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.replay.Replays;
 import io.github.wrrfsub.onetake.tool.Jobs;
 import io.github.wrrfsub.onetake.tool.Production;
 import io.github.wrrfsub.onetake.tool.Tools;
@@ -50,7 +51,7 @@ public final class FilmingTest implements FabricClientGameTest {
 			world.getConnection().waitForChunksRender();
 			Library library = new Library(folder);
 			Workspace workspace = new Workspace(library.projects());
-			List<McpTool> tools = Tools.create(library, workspace, new Production(library), new Jobs());
+			List<McpTool> tools = Tools.create(library, workspace, new Production(library), new Jobs(), new Replays(library.replays()));
 			BlockPos player = context.computeOnClient(minecraft -> minecraft.player.blockPosition());
 			GameState before = context.computeOnClient(GameState::of);
 

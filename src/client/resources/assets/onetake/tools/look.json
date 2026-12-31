@@ -1,7 +1,7 @@
 {
 	"name": "look",
 	"title": "Take test pictures",
-	"description": "Takes up to 9 small pictures from any camera positions near the player and tells what is in the middle of each. Use it to find places and to check the start and end of a shot before filming.",
+	"description": "Takes up to 9 small pictures from any camera positions near the player and tells what is in the middle of each. Use it to find places and to check the start and end of a shot before filming. In a replay, each picture can show another moment, so one call can show a whole scene.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
@@ -10,6 +10,11 @@
 				"items": {
 					"type": "object",
 					"properties": {
+						"at": {
+							"type": "number",
+							"minimum": 0,
+							"description": "Only in replays: the moment in the picture, in seconds since the start of the replay. Default: where the replay is now."
+						},
 						"position": {
 							"type": "array",
 							"items": {
@@ -17,7 +22,7 @@
 							},
 							"minItems": 3,
 							"maxItems": 3,
-							"description": "Where the camera is, as [x, y, z]."
+							"description": "Where the camera is, as [x, y, z]. With follow, as [right, up, forward] of the feet of who it follows."
 						},
 						"target": {
 							"type": "array",
@@ -26,7 +31,7 @@
 							},
 							"minItems": 3,
 							"maxItems": 3,
-							"description": "The point the camera looks at, as [x, y, z]."
+							"description": "The point the camera looks at, as [x, y, z]. With follow, as [right, up, forward] and by default their head."
 						},
 						"fov": {
 							"type": "number",
@@ -36,8 +41,7 @@
 						}
 					},
 					"required": [
-						"position",
-						"target"
+						"position"
 					],
 					"additionalProperties": false
 				},
@@ -57,6 +61,21 @@
 			"show_player": {
 				"type": "boolean",
 				"description": "Show the player, who stands where they are in the world. Default false."
+			},
+			"follow": {
+				"type": "object",
+				"properties": {
+					"who": {
+						"type": "string",
+						"description": "Name of a player in the replay, player for whoever recorded it, or outside of replays the name of an act in the cast. Default player."
+					},
+					"turns": {
+						"type": "boolean",
+						"description": "Whether the camera goes around them when they turn, so it stays behind or in front of them. False keeps it on the same side of the world, which is calmer when they turn a lot. Default true."
+					}
+				},
+				"additionalProperties": false,
+				"description": "Only in replays: tell the views from where somebody is at that moment, instead of with coordinates of the world. [0, 2, -4] is behind them, [0, 1.5, 3] looks into their face."
 			}
 		},
 		"required": [

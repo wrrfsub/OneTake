@@ -8,10 +8,8 @@ import java.util.OptionalDouble;
 import net.minecraft.util.Mth;
 
 import io.github.wrrfsub.onetake.camera.CameraPath;
-import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
-import io.github.wrrfsub.onetake.camera.Shake;
 
 /**
  * One camera movement without a cut.
@@ -60,19 +58,6 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 		return keys;
 	}
 
-	public CameraPath path() {
-		return new CameraPath(keys.stream().map(Key::view).toList(), keys.stream().mapToDouble(key -> key.at() / seconds).toArray(), easing);
-	}
-
-	public CameraPose poseAt(double second) {
-		return poseAt(path(), second);
-	}
-
-	/** @param path the {@link #path} of this shot, for many poses in a row */
-	public CameraPose poseAt(CameraPath path, double second) {
-		return Shake.apply(path.poseAt(second / seconds), effects.shake(), second);
-	}
-
 	public OptionalDouble timeOfDayAt(double second) {
 		if (time == null) {
 			return OptionalDouble.empty();
@@ -110,14 +95,14 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 	/**
 	 * Cuts the shot in two that look like one if they are played after each other.
 	 *
+	 * @param cut what the camera sees there, without the shaking
 	 * @param nameOfSecond how the part after the cut is called
 	 */
-	public List<Shot> split(double second, String nameOfSecond) {
+	public List<Shot> split(double second, Keyframe cut, String nameOfSecond) {
 		if (second < MIN_SECONDS || second > seconds - MIN_SECONDS) {
 			throw new IllegalArgumentException("Can't split " + name + " at " + second);
 		}
 
-		Keyframe cut = Keyframe.of(path().poseAt(second / seconds));
 		List<Key> before = new ArrayList<>(keys.stream().filter(key -> key.at() < second - MIN_KEY_DISTANCE).toList());
 		before.add(new Key(second, cut));
 		List<Key> after = new ArrayList<>(List.of(new Key(0, cut)));

@@ -26,31 +26,43 @@ import io.github.wrrfsub.onetake.mixin.LivingEntityAccessor;
 import io.github.wrrfsub.onetake.mixin.WalkAnimationStateAccessor;
 
 /** Looks like the player and does what a {@link Performance} says. Only this client sees it. */
-class Actor extends RemotePlayer {
+public class Actor extends RemotePlayer {
 	private static final int USING_ITEM = 1;
 	private static final int USING_OFFHAND = 2;
+	private static final int DEATH_TICKS = 20;
 
 	private final Performance performance;
-	private final LocalPlayer player;
+	private final UUID player;
 	private final List<Map<EquipmentSlot, ItemStack>> outfits;
 	private int outfit = -1;
 	private int capeTick = -1;
 	private float swung;
 
 	Actor(ClientLevel level, LocalPlayer player, Performance performance, int id) {
-		super(level, new GameProfile(UUID.randomUUID(), player.getGameProfile().name()));
-		this.player = player;
-		this.performance = performance;
-		this.outfits = performance.outfits().stream().map(this::unpack).toList();
-		setId(id);
-		noPhysics = true;
+		this(level, player.getUUID(), player.getGameProfile().name(), performance, id);
 		getEntityData().set(DATA_PLAYER_MODE_CUSTOMISATION, player.getEntityData().get(DATA_PLAYER_MODE_CUSTOMISATION));
 		setMainArm(player.getMainArm());
 	}
 
-	/** Nothing happens by itself, only what {@link #show} says. */
+	private Actor(ClientLevel level, UUID player, String name, Performance performance, int id) {
+		super(level, new GameProfile(UUID.randomUUID(), name));
+		this.player = player;
+		this.performance = performance;
+		this.outfits = performance.outfits().stream().map(outfit -> unpack(level, outfit)).toList();
+		setId(id);
+		noPhysics = true;
+	}
+
+	/** Somebody who doesn't have to be the player in front of the screen. They look like themselves if the server told who they are. */
+	public static Actor of(ClientLevel level, UUID player, String name, Performance performance, int id) {
+		return new Actor(level, player, name, performance, id);
+	}
+
+	/** Almost nothing happens by itself, only what {@link #show} says. */
 	@Override
 	public void tick() {
+		hurtTime = Math.max(0, hurtTime - 1);
+		deathTime = isDeadOrDying() ? Math.min(DEATH_TICKS, deathTime + 1) : 0;
 	}
 
 	@Override
@@ -76,7 +88,7 @@ class Actor extends RemotePlayer {
 	@Override
 	protected PlayerInfo getPlayerInfo() {
 		return Minecraft.getInstance().getConnection() == null ? null
-				: Minecraft.getInstance().getConnection().getPlayerInfo(player.getUUID());
+				: Minecraft.getInstance().getConnection().getPlayerInfo(player);
 	}
 
 	@Override
@@ -86,7 +98,7 @@ class Actor extends RemotePlayer {
 	}
 
 	/** @param partialTick what the game will use to draw the frame, because some movements can only be set for a whole tick */
-	void show(double second, float partialTick) {
+	public void show(double second, float partialTick) {
 		Moment moment = performance.at(second);
 		setPos(moment.position());
 		setYRot(moment.yaw());
@@ -153,9 +165,9 @@ class Actor extends RemotePlayer {
 		}
 	}
 
-	private Map<EquipmentSlot, ItemStack> unpack(Map<EquipmentSlot, JsonElement> packed) {
+	private static Map<EquipmentSlot, ItemStack> unpack(ClientLevel level, Map<EquipmentSlot, JsonElement> packed) {
 		Map<EquipmentSlot, ItemStack> items = new EnumMap<>(EquipmentSlot.class);
-		packed.forEach((slot, json) -> ItemStack.CODEC.parse(registryAccess().createSerializationContext(JsonOps.INSTANCE), json)
+		packed.forEach((slot, json) -> ItemStack.CODEC.parse(level.registryAccess().createSerializationContext(JsonOps.INSTANCE), json)
 				.ifSuccess(stack -> items.put(slot, stack)));
 		return items;
 	}

@@ -5,6 +5,7 @@
 	"client": [
 		"CameraMixin",
 		"ClientClockManagerMixin",
+		"ClientPacketListenerMixin",
 		"DebugRendererMixin",
 		"FontAccessor",
 		"FramerateLimitTrackerMixin",
@@ -14,6 +15,8 @@
 		"LevelRendererMixin",
 		"LivingEntityAccessor",
 		"MinecraftMixin",
+		"PacketProcessorMixin",
+		"PlayerInfoUpdateAccessor",
 		"WalkAnimationStateAccessor"
 	],
 	"injectors": {

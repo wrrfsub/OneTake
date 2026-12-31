@@ -14,6 +14,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
 import io.github.wrrfsub.onetake.chat.Conversation;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 
 /** What the player and the AI wrote, with ideas to click on while it's empty. */
 final class ChatPanel extends AbstractWidget {
@@ -221,7 +222,7 @@ final class ChatPanel extends AbstractWidget {
 		int y = getY() + PADDING + 28 + introduction().size() * LINE + 14;
 
 		for (int i = 1; i <= IDEAS; i++) {
-			String text = Component.translatable("onetake.editor.idea." + i).getString();
+			String text = Component.translatable((ReplayWorld.current().isPresent() ? "onetake.editor.replay_idea." : "onetake.editor.idea.") + i).getString();
 			List<FormattedCharSequence> lines = Type.TEXT.font().split(Component.literal(text), width - 2 * PADDING - 24);
 			int ideaHeight = lines.size() * LINE + 16;
 			ideas.add(new Idea(lines, text, new Area(getX() + PADDING, y, width - 2 * PADDING, ideaHeight)));

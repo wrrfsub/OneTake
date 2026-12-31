@@ -19,6 +19,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +30,7 @@ import io.github.wrrfsub.onetake.chat.Assistant;
 import io.github.wrrfsub.onetake.mcp.McpServer;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.Permission;
 import io.github.wrrfsub.onetake.studio.Atmosphere;
 import io.github.wrrfsub.onetake.studio.Studio;
@@ -58,16 +60,19 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	private final WorldPicture picture = new WorldPicture();
 	private final CardPicture card;
 	private final MouseLock mouse = new MouseLock();
-	private final Atmosphere atmosphere;
-	private final Cast cast;
+	private ClientLevel level;
+	private Atmosphere atmosphere;
+	private Cast cast;
 	private final Set<KeyMapping> held = new HashSet<>();
 	private final Viewport viewport;
 	private final Timeline timeline;
+	private final ReplayBar replayBar;
 	private final Inspector inspector;
 	private final ChatPanel chat;
 	private final TextBox message;
 	private final Button undo;
 	private final Button redo;
+	private final Button replays;
 	private final Button videos;
 	private final Button makeVideo;
 	private final Button stopFilming;
@@ -78,6 +83,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	private final Button play;
 	private final Button nextKey;
 	private final Button loop;
+	private final Button pace;
 	private final Button keyframe;
 	private final Button newShot;
 	private final Button moves;
@@ -100,16 +106,17 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	public EditorScreen(Editor editor) {
 		super(text("title"));
 		this.editor = editor;
-		this.atmosphere = new Atmosphere(Minecraft.getInstance().level);
-		this.cast = new Cast(Minecraft.getInstance().level);
+		enterWorld(Minecraft.getInstance().level);
 		this.card = new CardPicture(editor.production());
 		this.viewport = new Viewport(editor, picture, card);
 		this.timeline = new Timeline(editor, overlay);
+		this.replayBar = new ReplayBar(editor, overlay);
 		this.inspector = new Inspector(editor, overlay, () -> open(editor.library().media()));
 		this.chat = new ChatPanel(editor, this::send);
 		this.message = new TextBox(text("message"), text("message.hint"), this::sendMessage);
 		this.undo = button(Icon.UNDO, "undo", editor.workspace()::undo, "Ctrl+Z");
 		this.redo = button(Icon.REDO, "redo", editor.workspace()::redo, "Ctrl+Y");
+		this.replays = button(Icon.HISTORY, "replays", () -> editor.showReplays(null), "").labelled();
 		this.videos = button(Icon.FOLDER, "videos", this::openVideos, "").labelled();
 		this.makeVideo = button(Icon.CLAPPER, "make_video", editor::makeVideo, "").labelled().accented().explained(text("make_video.explained"), "");
 		this.stopFilming = button(Icon.STOP, "stop", this::stopFilming, "").labelled().accented();
@@ -120,6 +127,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		this.play = button(Icon.PLAY, "play", editor::togglePlaying, "Space").filled();
 		this.nextKey = button(Icon.NEXT, "next_keyframe", () -> editor.jumpToKeyframe(true), "Down");
 		this.loop = button(Icon.LOOP, "loop", editor::toggleLooping, "L").lit(editor::isLooping);
+		this.pace = button(Icon.GAUGE, "pace", this::openPaces, "").labelled().opening();
 		this.keyframe = button(Icon.KEYFRAME, "keyframe", editor::setKeyframe, "K").labelled().explained(text("keyframe.explained"), "K");
 		this.newShot = button(Icon.PLUS, "new_shot", editor::addShot, "N").labelled().explained(text("new_shot.explained"), "N");
 		this.moves = button(Icon.ORBIT, "moves", this::openMoves, "").labelled().opening().explained(text("moves.explained"), "");
@@ -153,6 +161,12 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		editor.open(Editor.playerView(minecraft));
 	}
 
+	private void enterWorld(ClientLevel level) {
+		this.level = level;
+		atmosphere = new Atmosphere(level);
+		cast = new Cast(level);
+	}
+
 	private Button button(Icon icon, String name, Runnable action, String shortcut) {
 		Component label = text(name);
 		return new Button(overlay, icon, label, action).explained(label, shortcut);
@@ -172,7 +186,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		picture.close();
 		card.close();
 
-		if (minecraft.level != null) {
+		if (minecraft.level == level) {
 			atmosphere.close();
 			cast.close();
 		}
@@ -182,9 +196,9 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 	@Override
 	protected void init() {
-		List.of(viewport, timeline).forEach(this::addRenderableWidget);
+		List.of(viewport, replayBar, timeline).forEach(this::addRenderableWidget);
 		inspector.widgets().forEach(this::addRenderableWidget);
-		List.of(undo, redo, videos, makeVideo, stopFilming, help, showChat, start, previousKey, play, nextKey, loop, keyframe, newShot,
+		List.of(undo, redo, replays, videos, makeVideo, stopFilming, help, showChat, start, previousKey, play, nextKey, loop, pace, keyframe, newShot,
 				moves, players, split, duplicate, delete, music, guides, fullPicture, chat, chooseAi, newChat, message, send).forEach(this::addRenderableWidget);
 	}
 
@@ -194,7 +208,8 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 	private void arrange() {
 		boolean narrow = width < NARROW;
-		int bottom = height - TOOLBAR - (onlyPicture ? 0 : Timeline.HEIGHT);
+		boolean inReplay = ReplayWorld.current().isPresent();
+		int bottom = height - TOOLBAR - (onlyPicture ? 0 : Timeline.HEIGHT) - (inReplay ? ReplayBar.HEIGHT : 0);
 		int top = onlyPicture ? 0 : HEADER;
 		int left = onlyPicture ? 0 : narrow ? INSPECTOR - 40 : INSPECTOR;
 		int right = width - (showsChat() ? narrow ? CHAT - 54 : CHAT : 0);
@@ -202,18 +217,21 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		viewport.setRectangle(right - left, bottom - top, left, top);
 		timeline.setRectangle(width, Timeline.HEIGHT, 0, height - Timeline.HEIGHT);
 		timeline.visible = !onlyPicture;
+		replayBar.setRectangle(width, ReplayBar.HEIGHT, 0, bottom + TOOLBAR);
+		replayBar.visible = inReplay;
+		pace.visible = inReplay && editor.isBrowsing();
 
-		List<Button> header = List.of(undo, redo, videos, help, showChat);
+		List<Button> header = List.of(undo, redo, replays, videos, help, showChat);
 		header.forEach(button -> button.visible = !onlyPicture);
 		int headerY = (HEADER - Theme.ROW) / 2;
 		row(118, headerY, undo, redo);
 		makeVideo.setPosition(width - makeVideo.getWidth() - 10, headerY);
 		stopFilming.setPosition(width - stopFilming.getWidth() - 10, headerY);
-		row(makeVideo.getX() - videos.getWidth() - help.getWidth() - showChat.getWidth() - 20, headerY, help, showChat, videos);
+		row(makeVideo.getX() - videos.getWidth() - help.getWidth() - showChat.getWidth() - replays.getWidth() - 24, headerY, help, showChat, replays, videos);
 
 		int toolY = bottom + (TOOLBAR - Theme.ROW) / 2;
 		int playbackX = (width - 5 * Theme.ROW) / 2;
-		row(playbackX, toolY, start, previousKey, play, nextKey, loop);
+		row(playbackX, toolY, start, previousKey, play, nextKey, loop, pace);
 		row(14, toolY, keyframe, newShot, moves, players, split, duplicate, delete);
 		List.of(split, duplicate, delete).forEach(button -> button.visible = delete.getRight() < playbackX - 8);
 		int endX = width - fullPicture.getWidth() - 10;
@@ -267,6 +285,10 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		if (filming) {
 			cast.close();
 			return;
+		}
+
+		if (minecraft.level != level) {
+			enterWorld(minecraft.level);
 		}
 
 		fly(seconds);
@@ -375,7 +397,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		graphics.fill(0, top, width, top + 1, Theme.LINE);
 		String now = String.format(Locale.ROOT, "%05.2f", editor.playhead());
 		String all = String.format(Locale.ROOT, "/ %05.2f", editor.project().seconds());
-		int x = loop.getRight() + 14;
+		int x = (pace.visible ? pace : loop).getRight() + 14;
 		int middle = play.getY() + play.getHeight() / 2;
 
 		if (x + 100 < music.getX()) {
@@ -412,7 +434,9 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		makeVideo.visible = !filming && !onlyPicture;
 		makeVideo.active = !empty && !editor.isWorking();
 		stopFilming.visible = filming && !onlyPicture;
-		List.of(start, previousKey, play, nextKey, split, duplicate).forEach(button -> button.active = !empty && !filming);
+		List.of(start, previousKey, nextKey, split, duplicate).forEach(button -> button.active = !empty && !filming);
+		play.active = (!empty || editor.isBrowsing()) && !filming;
+		pace.show(Icon.GAUGE, Component.literal(paceLabel(editor.browsingSpeed())));
 		play.show(editor.isPlaying() ? Icon.PAUSE : Icon.PLAY, text("play"));
 		List.of(newShot, keyframe, moves, players).forEach(button -> button.active = !filming);
 		delete.active = editor.selectedShot() >= 0;
@@ -437,7 +461,46 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		overlay.open(menu);
 	}
 
+	private static String paceLabel(double speed) {
+		return speed < 1 ? speed + "x" : String.format(Locale.ROOT, "%.0fx", speed);
+	}
+
+	private void openPaces() {
+		Menu menu = new Menu().above(pace.getX(), pace.getY() - 6);
+
+		for (double speed : new double[] {8, 4, 2, 1, 0.5, 0.25, 0.1}) {
+			menu.choice(Component.literal(paceLabel(speed)), "", speed == editor.browsingSpeed(), () -> editor.setBrowsingSpeed(speed));
+		}
+
+		overlay.open(menu);
+	}
+
+	private void openPeople() {
+		Menu menu = new Menu().above(players.getX(), players.getY() - 6).heading(text("follow.heading"));
+
+		for (String name : Editor.people()) {
+			menu.action(Icon.USER, Component.literal(name), "", () -> openAngles(name));
+		}
+
+		overlay.open(menu);
+	}
+
+	private void openAngles(String name) {
+		Menu menu = new Menu().above(players.getX(), players.getY() - 6).heading(Component.translatable("onetake.editor.follow_name", name));
+
+		for (Angle angle : Angle.values()) {
+			menu.action(Icon.CAMERA, angle.label(), "", () -> editor.follow(name, angle));
+		}
+
+		overlay.open(menu);
+	}
+
 	private void openPlayers() {
+		if (ReplayWorld.current().isPresent()) {
+			openPeople();
+			return;
+		}
+
 		Menu menu = new Menu().above(players.getX(), players.getY() - 6)
 				.action(Icon.RECORD, text("record_me"), "", this::recordPlayer);
 		List<String> performances = editor.performances();

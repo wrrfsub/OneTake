@@ -5,6 +5,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 
 import io.github.wrrfsub.onetake.acting.Cast;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 
 /** Everything in the game that is changed for filming and put back afterwards. */
 final class Stage implements AutoCloseable {
@@ -16,12 +17,22 @@ final class Stage implements AutoCloseable {
 	private final boolean vsync;
 	private final Atmosphere atmosphere;
 	private final Cast cast;
+	private final ReplayWorld replay;
+	private final double replaySecond;
 
 	/** @param keepScreen whether the open screen stays, because it shows what is filmed */
 	Stage(Minecraft minecraft, Shoot shoot, boolean keepScreen) {
 		this.minecraft = minecraft;
-		this.level = minecraft.level;
 		this.shoot = shoot;
+		this.replay = ReplayWorld.current().orElse(null);
+		this.replaySecond = replay == null ? 0 : replay.second();
+
+		if (replay != null) {
+			replay.seek((shoot.moment() == null ? replaySecond : shoot.moment()) - shoot.leadSeconds());
+			replay.play(1);
+		}
+
+		this.level = minecraft.level;
 		this.paused = minecraft.gui.screen() instanceof PauseScreen;
 		this.pauseOnLostFocus = minecraft.options.pauseOnLostFocus;
 		this.vsync = minecraft.options.enableVsync().get();
@@ -60,6 +71,11 @@ final class Stage implements AutoCloseable {
 			if (paused) {
 				minecraft.pauseGame(false);
 			}
+		}
+
+		if (replay != null && ReplayWorld.current().filter(replay::equals).isPresent()) {
+			replay.pause();
+			replay.seek(replaySecond);
 		}
 	}
 }

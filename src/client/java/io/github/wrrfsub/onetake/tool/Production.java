@@ -13,14 +13,22 @@ import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
-import io.github.wrrfsub.onetake.camera.CameraPath;
+import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.ShotCamera;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.PathInspector;
 import io.github.wrrfsub.onetake.studio.Frame;
 import io.github.wrrfsub.onetake.studio.Shoot;
@@ -42,6 +50,8 @@ public final class Production {
 	private static final int WARM_UP_FRAMES = 60;
 	private static final double NOTICEABLE_SLOWDOWN = 1.3;
 	private static final int BLUR_EXPOSURES = 4;
+	private static final double WALL_DISTANCE = 0.35;
+	private static final double BODY = 0.6;
 	private static final double SHUTTER_SECONDS = 1.0 / 60;
 
 	record Filmed(Take take, List<String> problems, List<BufferedImage> pictures) {
@@ -68,8 +78,42 @@ public final class Production {
 	}
 
 	/** Has to be called on the render thread. */
-	public static List<String> pathProblems(Shot shot, int fps) {
-		return new PathInspector(Minecraft.getInstance().level).inspect(poses(shot, fps), fps);
+	public ShotCamera camera(Shot shot) {
+		Effects effects = shot.effects();
+
+		if (effects.follow() == null) {
+			return new ShotCamera(shot);
+		}
+
+		String who = effects.follow().who();
+		Optional<Track> inReplay = ReplayWorld.current().flatMap(replay -> replay.replay().track(who));
+
+		if (inReplay.isPresent()) {
+			return new ShotCamera(shot, inReplay.get(), effects.moment() == null ? 0 : effects.moment(), Production::freePart);
+		}
+
+		double start = effects.roles().stream().filter(role -> role.performance().equals(who)).mapToDouble(Role::start).findFirst().orElse(0);
+		return new ShotCamera(shot, library.performance(who).map(Track::new).orElse(null), start, Production::freePart);
+	}
+
+	/** @return how much of the way between two points a camera can go before it's in a block, from 0 to 1 */
+	private static double freePart(Vec3 from, Vec3 to) {
+		HitResult hit = Minecraft.getInstance().level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty()));
+		double length = from.distanceTo(to);
+		return hit.getType() == HitResult.Type.MISS || length == 0 ? 1 : Math.max(0, hit.getLocation().distanceTo(from) - WALL_DISTANCE) / length;
+	}
+
+	/** Has to be called on the render thread. */
+	public List<String> pathProblems(Shot shot, int fps) {
+		ShotCamera camera = camera(shot);
+		List<CameraPose> poses = IntStream.range(0, frameCount(shot, fps)).mapToObj(i -> camera.poseAt((double) i / fps)).toList();
+		List<String> problems = new PathInspector(Minecraft.getInstance().level).inspect(poses, fps);
+
+		if (camera.closest() < BODY) {
+			problems.add("The camera goes through " + shot.effects().follow().who() + ". Add a keyframe that leads it around them.");
+		}
+
+		return problems;
 	}
 
 	Filmed film(Shot shot, VideoSize size) throws Exception {
@@ -78,13 +122,14 @@ public final class Production {
 		Take take = new Take(shot, size, frameCount(shot, size.fps()));
 		Ffmpeg ffmpeg = Ffmpeg.find(library.programs());
 		TakeReview review = new TakeReview(size.width(), size.height(), size.fps(), take.frames(), PICTURES);
+		ShotCamera camera = Game.call(() -> camera(shot));
 		Studio.Report report;
 
 		try (VideoWriter writer = new VideoWriter(
 				ffmpeg, library.takeFile(shot.name()), library.log(), size.width(), size.height(), size.fps(), exposures,
 				review)) {
 			report = Game.film(new Shoot(size.width(), size.height(), size.fps() * exposures, shot.showPlayer(), shot.clearWeather(),
-					library.cast(shot), frames(shot, size.fps(), exposures), writer));
+					library.cast(shot), shot.effects().moment(), frames(shot, camera, size.fps(), exposures), writer));
 			writer.finish();
 		}
 
@@ -154,24 +199,18 @@ public final class Production {
 		return (int) Math.ceil(shot.seconds() * fps) + 1;
 	}
 
-	private static List<CameraPose> poses(Shot shot, int fps) {
-		CameraPath path = shot.path();
-		return IntStream.range(0, frameCount(shot, fps)).mapToObj(i -> shot.poseAt(path, (double) i / fps)).toList();
-	}
-
 	/** @param exposures how many pictures are taken for each frame, one shortly after the other */
-	private static List<Frame> frames(Shot shot, int fps, int exposures) {
-		CameraPath path = shot.path();
+	private static List<Frame> frames(Shot shot, ShotCamera camera, int fps, int exposures) {
 		double speed = shot.effects().speed();
 		double gap = Math.min(SHUTTER_SECONDS, 1.0 / fps) / exposures;
-		Frame warmUp = new Frame(shot.poseAt(path, 0), shot.timeOfDayAt(0), 0, 1.0 / fps, false);
+		Frame warmUp = new Frame(camera.poseAt(0), shot.timeOfDayAt(0), 0, 1.0 / fps, false);
 		List<Frame> frames = new ArrayList<>(Collections.nCopies(WARM_UP_FRAMES, warmUp));
 
 		for (int i = 0; i < frameCount(shot, fps) * exposures; i++) {
 			int exposure = i % exposures;
 			double second = (double) (i / exposures) / fps + exposure * gap;
 			double step = exposure > 0 ? gap : 1.0 / fps - (exposures - 1) * gap;
-			frames.add(new Frame(shot.poseAt(path, second), shot.timeOfDayAt(second), second * speed, step * speed, true));
+			frames.add(new Frame(camera.poseAt(second), shot.timeOfDayAt(second), second * speed, step * speed, true));
 		}
 
 		return frames;
@@ -184,7 +223,7 @@ public final class Production {
 			problems.add("Some of the world didn't load in time, so parts may be missing in the picture.");
 		}
 
-		if (report.slowdown() > NOTICEABLE_SLOWDOWN && !Game.call(() -> Minecraft.getInstance().hasSingleplayerServer())) {
+		if (report.slowdown() > NOTICEABLE_SLOWDOWN && Game.call(() -> !Minecraft.getInstance().hasSingleplayerServer() && ReplayWorld.current().isEmpty())) {
 			problems.add(String.format(Locale.ROOT,
 					"This computer needed %.1f times as long as the shot, but the server didn't wait. Players and mobs move that much too fast.",
 					report.slowdown()));

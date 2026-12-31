@@ -20,8 +20,29 @@ record Snapshots(List<BufferedImage> pictures, boolean terrainMissing) {
 	private static final int HEIGHT = 720;
 	private static final int FPS = 60;
 
-	/** @param warmUp frames drawn before each picture, so the game notices what it has to load */
-	static Snapshots take(List<CameraPose> poses, OptionalDouble time, boolean showPlayer, boolean clearWeather, int warmUp)
+	/**
+	 * @param moments for each pose, where in the replay the picture is taken, in seconds, or empty for the current moment
+	 * @param warmUp frames drawn before each picture, so the game notices what it has to load
+	 */
+	static Snapshots take(List<CameraPose> poses, List<Double> moments, OptionalDouble time, boolean showPlayer, boolean clearWeather, int warmUp)
+			throws Exception {
+		if (moments.isEmpty()) {
+			return take(poses, (Double) null, time, showPlayer, clearWeather, warmUp);
+		}
+
+		List<BufferedImage> pictures = new ArrayList<>();
+		boolean terrainMissing = false;
+
+		for (int i = 0; i < poses.size(); i++) {
+			Snapshots snapshot = take(List.of(poses.get(i)), moments.get(i), time, showPlayer, clearWeather, warmUp);
+			pictures.addAll(snapshot.pictures());
+			terrainMissing |= snapshot.terrainMissing();
+		}
+
+		return new Snapshots(pictures, terrainMissing);
+	}
+
+	private static Snapshots take(List<CameraPose> poses, Double moment, OptionalDouble time, boolean showPlayer, boolean clearWeather, int warmUp)
 			throws Exception {
 		List<Frame> frames = new ArrayList<>();
 
@@ -31,7 +52,8 @@ record Snapshots(List<BufferedImage> pictures, boolean terrainMissing) {
 		}
 
 		List<BufferedImage> pictures = Collections.synchronizedList(new ArrayList<>());
-		Studio.Report report = Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, List.of(), frames, image -> pictures.add(shrink(image))));
+		Studio.Report report = Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, List.of(), moment, frames,
+				image -> pictures.add(shrink(image))));
 		return new Snapshots(pictures, report.terrainMissing());
 	}
 

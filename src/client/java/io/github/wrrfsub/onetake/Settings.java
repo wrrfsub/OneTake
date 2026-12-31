@@ -14,8 +14,9 @@ import com.google.gson.JsonParseException;
  * @param token what AI apps need to know to connect
  * @param assistant the AI in the chat, or null
  * @param model the model of that AI, or null
+ * @param recordAlways whether a replay starts as soon as the player joins a world
  */
-record Settings(boolean enabled, int port, String token, String assistant, String model) {
+record Settings(boolean enabled, int port, String token, String assistant, String model, boolean recordAlways) {
 	private static final int DEFAULT_PORT = 47720;
 	private static final int TOKEN_BYTES = 24;
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -46,16 +47,20 @@ record Settings(boolean enabled, int port, String token, String assistant, Strin
 	}
 
 	Settings withEnabled(boolean enabled) {
-		return new Settings(enabled, port, token, assistant, model);
+		return new Settings(enabled, port, token, assistant, model, recordAlways);
 	}
 
 	Settings withAssistant(String assistant, String model) {
-		return new Settings(enabled, port, token, assistant, model);
+		return new Settings(enabled, port, token, assistant, model, recordAlways);
+	}
+
+	Settings withRecordAlways(boolean recordAlways) {
+		return new Settings(enabled, port, token, assistant, model, recordAlways);
 	}
 
 	private static Settings createDefault() {
 		byte[] token = new byte[TOKEN_BYTES];
 		new SecureRandom().nextBytes(token);
-		return new Settings(false, DEFAULT_PORT, HexFormat.of().formatHex(token), null, null);
+		return new Settings(false, DEFAULT_PORT, HexFormat.of().formatHex(token), null, null, false);
 	}
 }
