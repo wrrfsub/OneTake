@@ -1,17 +1,15 @@
 package io.github.wrrfsub.onetake.studio;
 
-import java.util.Map;
 import java.util.Optional;
 
 import com.mojang.blaze3d.platform.Window;
-import net.minecraft.client.ClientClockManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Holder;
-import net.minecraft.world.clock.ClockInstance;
-import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.WorldClock;
+
+import io.github.wrrfsub.onetake.mixin.WindowInvoker;
 
 /** Everything in the game that is changed for filming and put back afterwards. */
 final class Stage implements AutoCloseable {
@@ -26,9 +24,8 @@ final class Stage implements AutoCloseable {
 	private final boolean hudHidden;
 	private final float rain;
 	private final float thunder;
-	private final long gameTime;
 	private final Optional<Holder<WorldClock>> clock;
-	private final Optional<ClockNetworkState> worldTime;
+	private final long worldTime;
 
 	Stage(Minecraft minecraft, Shoot shoot) {
 		this.minecraft = minecraft;
@@ -40,9 +37,8 @@ final class Stage implements AutoCloseable {
 		this.hudHidden = minecraft.gui.hud.isHidden();
 		this.rain = level.getRainLevel(1);
 		this.thunder = level.getThunderLevel(1);
-		this.gameTime = level.getGameTime();
 		this.clock = level.dimensionType().defaultClock();
-		this.worldTime = clock.map(level.clockManager()::getInstance).map(Stage::snapshot);
+		this.worldTime = level.getDefaultClockTime();
 
 		minecraft.options.pauseOnLostFocus = false;
 		minecraft.options.enableVsync().set(false);
@@ -62,17 +58,14 @@ final class Stage implements AutoCloseable {
 
 	@Override
 	public void close() {
-		Window window = minecraft.getWindow();
-		Window.FramebufferSize size = window.queryFramebufferSize();
-		setSize(size.width(), size.height());
-
+		((WindowInvoker) (Object) minecraft.getWindow()).onetake$refreshFramebufferSize();
 		minecraft.options.pauseOnLostFocus = pauseOnLostFocus;
 		minecraft.options.enableVsync().set(vsync);
 		setHudHidden(hudHidden);
 
 		if (minecraft.level == level) {
 			setWeather(rain, thunder);
-			worldTime.ifPresent(this::restoreTime);
+			clock.ifPresent(holder -> filmTime().onetake$showServerTime(level.getGameTime(), holder));
 
 			if (paused) {
 				minecraft.pauseGame(false);
@@ -98,24 +91,11 @@ final class Stage implements AutoCloseable {
 	}
 
 	private void setTimeOfDay(double timeOfDay) {
-		worldTime.ifPresent(world -> {
-			double ticks = Math.floorDiv(world.totalTicks(), TICKS_PER_DAY) * TICKS_PER_DAY + timeOfDay;
-			long whole = (long) Math.floor(ticks);
-			setTime(new ClockNetworkState(whole, (float) (ticks - whole), 0));
-		});
+		long day = Math.floorDiv(worldTime, TICKS_PER_DAY) * TICKS_PER_DAY;
+		clock.ifPresent(holder -> filmTime().onetake$show(level.getGameTime(), holder, day + timeOfDay));
 	}
 
-	private void restoreTime(ClockNetworkState before) {
-		long elapsed = (long) ((level.getGameTime() - gameTime) * before.rate());
-		setTime(new ClockNetworkState(before.totalTicks() + elapsed, before.partialTick(), before.rate()));
-	}
-
-	private void setTime(ClockNetworkState time) {
-		ClientClockManager clocks = level.clockManager();
-		clock.ifPresent(holder -> clocks.handleUpdates(level.getGameTime(), Map.of(holder, time)));
-	}
-
-	private static ClockNetworkState snapshot(ClockInstance clock) {
-		return new ClockNetworkState(clock.totalTicks(), clock.partialTick(), clock.rate());
+	private FilmTime filmTime() {
+		return (FilmTime) level.clockManager();
 	}
 }

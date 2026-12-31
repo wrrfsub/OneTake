@@ -4,10 +4,12 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"CameraMixin",
+		"ClientClockManagerMixin",
 		"FramerateLimitTrackerMixin",
 		"GameRendererMixin",
 		"IrisTimerMixin",
-		"MinecraftMixin"
+		"MinecraftMixin",
+		"WindowInvoker"
 	],
 	"injectors": {
 		"defaultRequire": 1

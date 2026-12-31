@@ -72,9 +72,7 @@ final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 	}
 
 	private static String timeOfDay(ClientLevel level) {
-		return level.dimensionType().defaultClock()
-				.map(clock -> String.valueOf(level.clockManager().getInstance(clock).totalTicks() % TICKS_PER_DAY))
-				.orElse("always the same here");
+		return level.dimensionType().defaultClock().isEmpty() ? "always the same here" : String.valueOf(level.getDefaultClockTime() % TICKS_PER_DAY);
 	}
 
 	private String files() throws IOException {

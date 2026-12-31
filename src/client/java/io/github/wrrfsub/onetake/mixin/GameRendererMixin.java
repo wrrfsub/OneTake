@@ -15,7 +15,7 @@ abstract class GameRendererMixin {
 	@Shadow
 	public abstract RenderTarget mainRenderTarget();
 
-	@Inject(method = "render()V", at = @At("RETURN"))
+	@Inject(method = "render*", at = @At("RETURN"))
 	private void onetake$endFrame(CallbackInfo ci) {
 		Studio.get().endFrame(mainRenderTarget());
 	}

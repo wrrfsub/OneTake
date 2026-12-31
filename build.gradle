@@ -3,7 +3,7 @@ plugins {
 }
 
 base {
-	archivesName = "onetake-mc${minecraft_version}"
+	archivesName = "onetake"
 }
 
 loom {
