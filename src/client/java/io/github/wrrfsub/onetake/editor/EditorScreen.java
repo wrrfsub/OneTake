@@ -591,6 +591,11 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 			return true;
 		}
 
+		if (!onlyPicture && inspector.canScroll() && mouseX < viewport.getX() && mouseY > HEADER && mouseY < viewport.getBottom()) {
+			inspector.scroll(scrollY);
+			return true;
+		}
+
 		return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
 	}
 

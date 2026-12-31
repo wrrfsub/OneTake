@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 import io.github.wrrfsub.onetake.editor.EditorScreen;
@@ -44,12 +45,10 @@ public final class EditorTest implements FabricClientGameTest {
 			check(keys().get(0).view().position().distanceTo(keys().get(1).view().position()) > 3, "the camera has flown away");
 			context.takeScreenshot("editor-shot");
 
-			context.getInput().holdControl();
-			press(context, "z");
+			pressWithControl(context, "z");
 			check(keys().size() == 1, "undo removes the keyframe");
-			press(context, "y");
+			pressWithControl(context, "y");
 			check(keys().size() == 2, "redo brings it back");
-			context.getInput().releaseControl();
 
 			press(context, "home");
 			press(context, "space");
@@ -84,6 +83,13 @@ public final class EditorTest implements FabricClientGameTest {
 
 	private static void press(ClientGameTestContext context, String key) {
 		context.getInput().pressKey(InputConstants.getKey("key.keyboard." + key));
+		context.waitTick();
+	}
+
+	/** The test input never tells the game that control is held. */
+	private static void pressWithControl(ClientGameTestContext context, String key) {
+		int number = InputConstants.getKey("key.keyboard." + key).getValue();
+		context.runOnClient(minecraft -> minecraft.gui.screen().keyPressed(new KeyEvent(number, 0, InputConstants.MOD_CONTROL)));
 		context.waitTick();
 	}
 

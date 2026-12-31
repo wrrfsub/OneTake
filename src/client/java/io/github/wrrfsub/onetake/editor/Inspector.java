@@ -33,6 +33,8 @@ final class Inspector {
 	private static final double NARROWEST = 10;
 	private static final double WIDEST = 110;
 	private static final int PROBLEM_LINE = 15;
+	private static final int HEADING = 24;
+	private static final int SCROLL_STEP = 40;
 	private static final List<VideoSize> SIZES = List.of(
 			new VideoSize(1920, 1080, 60), new VideoSize(2560, 1440, 60), new VideoSize(3840, 2160, 60),
 			new VideoSize(1920, 804, 60),
@@ -46,6 +48,8 @@ final class Inspector {
 	private final Editor editor;
 	private final Overlay overlay;
 	private final List<Row> rows = new ArrayList<>();
+	private int scrolled;
+	private int overflow;
 
 	Inspector(Editor editor, Overlay overlay) {
 		this.editor = editor;
@@ -115,15 +119,25 @@ final class Inspector {
 		widgets().forEach(widget -> widget.visible = false);
 	}
 
-	/** Puts the settings that matter right now below each other. */
+	boolean canScroll() {
+		return overflow > 0;
+	}
+
+	void scroll(double steps) {
+		scrolled = Math.clamp((int) (scrolled - steps * SCROLL_STEP), 0, overflow);
+	}
+
+	/** Puts the settings that matter right now below each other. The ones that don't fit are reached by scrolling. */
 	void draw(GuiGraphicsExtractor graphics, Area area) {
-		int y = area.y();
+		scroll(0);
+		int top = area.y() - scrolled;
+		int y = top;
 
 		for (Row row : rows) {
 			boolean visible = row.visible().getAsBoolean();
 
 			if (row.widget() != null) {
-				row.widget().visible = visible;
+				row.widget().visible = visible && y >= area.y() && y + Theme.ROW <= area.bottom();
 			}
 
 			if (!visible) {
@@ -131,17 +145,31 @@ final class Inspector {
 			}
 
 			if (row.widget() == null) {
-				if (y > area.y()) {
-					y += 14;
-					graphics.fill(area.x(), y - 8, area.right(), y - 7, Theme.LINE);
+				boolean first = y == top;
+				y += first ? 0 : 14;
+
+				if (y >= area.y() && y + HEADING <= area.bottom()) {
+					if (!first) {
+						graphics.fill(area.x(), y - 8, area.right(), y - 7, Theme.LINE);
+					}
+
+					Paint.text(graphics, Type.STRONG, Paint.shorten(Type.STRONG, row.heading().get().getString(), area.width()), area.x(), y + 12, Theme.TEXT);
 				}
 
-				Paint.text(graphics, Type.STRONG, Paint.shorten(Type.STRONG, row.heading().get().getString(), area.width()), area.x(), y + 12, Theme.TEXT);
-				y += 30;
+				y += HEADING + 6;
 			} else {
 				row.widget().setRectangle(area.width(), Theme.ROW, area.x(), y);
 				y += Theme.ROW + 5;
 			}
+		}
+
+		int length = y - top;
+		overflow = Math.max(0, length - area.height());
+
+		if (canScroll()) {
+			int bar = area.height() * area.height() / length;
+			int barY = area.y() + (area.height() - bar) * Math.min(scrolled, overflow) / overflow;
+			graphics.fill(area.right() + 7, barY, area.right() + 9, barY + bar, Theme.LINE);
 		}
 
 		if (editor.selectedShot() >= 0) {

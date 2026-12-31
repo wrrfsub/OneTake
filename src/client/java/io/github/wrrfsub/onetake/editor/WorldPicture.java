@@ -8,6 +8,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
@@ -72,9 +73,20 @@ final class WorldPicture implements AutoCloseable {
 		}
 
 		double wanted = (double) area.width() / area.height();
-		float u = (float) Math.min(1, wanted / aspect()) / 2;
-		float v = (float) Math.min(1, aspect() / wanted) / 2;
-		graphics.blit(ID, area.x(), area.y(), area.right(), area.bottom(), 0.5F - u, 0.5F + u, 0.5F + v, 0.5F - v);
+		int usedWidth = (int) Math.round(width * Math.min(1, wanted / aspect()));
+		int usedHeight = (int) Math.round(height * Math.min(1, aspect() / wanted));
+		graphics.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF000000);
+		call(graphics, "blit", solid(), ID, area.x(), area.y(), (width - usedWidth) / 2F, (height + usedHeight) / 2F,
+				area.width(), area.height(), usedWidth, -usedHeight, width, height);
+	}
+
+	/** The game leaves the sky transparent. Drawn like this on black, it keeps its colour. */
+	private static Object solid() {
+		try {
+			return RenderPipelines.class.getField("GUI_TEXTURED_PREMULTIPLIED_ALPHA").get(null);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Can't draw the picture of the world", e);
+		}
 	}
 
 	@Override

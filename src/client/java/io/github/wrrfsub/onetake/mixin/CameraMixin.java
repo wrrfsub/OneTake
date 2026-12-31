@@ -2,8 +2,10 @@ package io.github.wrrfsub.onetake.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import net.minecraft.client.Camera;
+import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -14,8 +16,14 @@ import io.github.wrrfsub.onetake.studio.Studio;
 
 @Mixin(Camera.class)
 abstract class CameraMixin {
+	@Unique
+	private static final double HEAD_SIZE = 1;
+
 	@Shadow
 	private boolean detached;
+
+	@Shadow
+	private Entity entity;
 
 	@Shadow
 	protected abstract void setRotation(float yRot, float xRot);
@@ -29,7 +37,8 @@ abstract class CameraMixin {
 		studio.pose().ifPresent(pose -> {
 			setRotation(pose.yaw(), pose.pitch());
 			setPosition(pose.position());
-			detached = studio.showsPlayer();
+			boolean insideHead = pose.position().distanceTo(entity.getEyePosition(partialTicks)) < HEAD_SIZE;
+			detached = studio.showsPlayer() && !insideHead;
 		});
 	}
 
