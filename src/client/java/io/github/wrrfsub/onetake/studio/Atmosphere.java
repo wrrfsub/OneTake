@@ -7,6 +7,8 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.Holder;
 import net.minecraft.world.clock.WorldClock;
 
+import io.github.wrrfsub.onetake.project.Weather;
+
 /** Changes the weather and the time of day the player sees, until it's closed. */
 public final class Atmosphere implements AutoCloseable {
 	private static final long TICKS_PER_DAY = 24_000;
@@ -26,9 +28,12 @@ public final class Atmosphere implements AutoCloseable {
 	}
 
 	/** @param timeOfDay in ticks, or empty to keep what is shown */
-	public void set(boolean clearWeather, OptionalDouble timeOfDay) {
-		if (clearWeather) {
-			setWeather(0, 0);
+	public void set(Weather weather, OptionalDouble timeOfDay) {
+		switch (weather) {
+			case WORLD -> setWeather(rain, thunder);
+			case CLEAR -> setWeather(0, 0);
+			case RAIN -> setWeather(1, 0);
+			case THUNDER -> setWeather(1, 1);
 		}
 
 		long day = Math.floorDiv(worldTime, TICKS_PER_DAY) * TICKS_PER_DAY;

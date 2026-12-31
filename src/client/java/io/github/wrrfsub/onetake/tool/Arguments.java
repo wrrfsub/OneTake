@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalDouble;
+import java.util.regex.Pattern;
 
 import net.minecraft.world.phys.Vec3;
 
@@ -19,6 +20,7 @@ final class Arguments {
 	private static final double MAX_COORDINATE = 29_999_984;
 	private static final double MAX_HEIGHT = 4096;
 	private static final int MAX_TEXT = 80;
+	private static final Pattern COLOR = Pattern.compile("#[0-9a-fA-F]{6}");
 
 	private Arguments() {
 	}
@@ -91,6 +93,19 @@ final class Arguments {
 		}
 
 		return value;
+	}
+
+	/** @return null if there is none */
+	static Integer color(String name, String value) {
+		if (value == null) {
+			return null;
+		}
+
+		if (!COLOR.matcher(value).matches()) {
+			throw new ToolException(name + " has to look like #FFC83D.");
+		}
+
+		return Integer.parseInt(value.substring(1), 16);
 	}
 
 	static Double timeOfDay(String name, Double value) {

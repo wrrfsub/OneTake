@@ -9,8 +9,8 @@ import net.minecraft.world.entity.Entity;
 
 /** Everybody who acts in a shot. They are in the world until this is closed. */
 public final class Cast implements AutoCloseable {
-	/** The game never uses negative numbers for entities. */
-	private static final int FIRST_ID = -7_000_000;
+	/** The game never uses negative numbers for entities. Nobody gets the same one, because the editor and the studio both have a cast. */
+	private static int nextId = -7_000_000;
 
 	/** @param start where in the performance the shot starts, in seconds */
 	public record Member(Performance performance, double start) {
@@ -38,7 +38,7 @@ public final class Cast implements AutoCloseable {
 			performances = wanted;
 
 			for (Performance performance : wanted) {
-				Actor actor = new Actor(level, minecraft.player, performance, FIRST_ID - actors.size());
+				Actor actor = new Actor(level, minecraft.player, performance, nextId--);
 				actors.add(actor);
 				level.addEntity(actor);
 			}

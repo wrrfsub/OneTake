@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.scene.Spot;
 import io.github.wrrfsub.onetake.scene.SpotFinder;
 import io.github.wrrfsub.onetake.scene.ViewFinder;
@@ -48,7 +49,7 @@ final class FindSpotsTool extends RecordTool<FindSpotsTool.Input> {
 			throw new ToolException("Nothing stands out here. Look at the map in scene_info for coasts and valleys, or go somewhere else.");
 		}
 
-		Snapshots snapshots = Snapshots.take(views.stream().map(view -> view.keyframe().pose()).toList(), List.of(), time, false, true, WARM_UP_FRAMES);
+		Snapshots snapshots = Snapshots.take(views.stream().map(view -> view.keyframe().pose()).toList(), List.of(), time, false, Weather.CLEAR, WARM_UP_FRAMES);
 		return ToolResult.text(describe(views)).withJpeg(ContactSheet.jpeg(snapshots.pictures()));
 	}
 

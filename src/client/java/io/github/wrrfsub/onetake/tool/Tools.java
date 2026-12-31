@@ -21,6 +21,7 @@ public final class Tools {
 				new ActTool(library),
 				new FilmTool(library, workspace, production, jobs),
 				new TimelineTool(library, workspace, production),
+				new ComposeTool(library, workspace, jobs),
 				new ListenTool(library),
 				new MakeVideoTool(workspace, production, jobs),
 				new ProgressTool(jobs));

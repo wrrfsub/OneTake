@@ -11,61 +11,182 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import io.github.wrrfsub.onetake.project.Text;
+
 /** What is shown over a shot: a logo, a title, or both. The editor and the finished video show the same picture. */
 public final class Card {
-	/** When the card starts to appear, and how long that takes, in seconds. */
-	static final double DELAY = 0.4;
-	static final double FADE = 0.5;
-
 	private static final double LOGO_WIDTH = 0.42;
 	private static final double LOGO_HEIGHT = 0.5;
 	private static final double TEXT_WIDTH = 0.86;
 	private static final double TITLE_SIZE = 0.13;
 	private static final double SUBTITLE_SHARE = 0.36;
+	private static final double PIXEL_SUBTITLE_SHARE = 0.55;
 	private static final float SUBTITLE_SPACING = 0.12F;
+	private static final double LETTER_HEIGHT = 0.73;
+	private static final double LINE_HEIGHT = 1.05;
+	private static final double CAPTION_PLACE = 0.72;
+	private static final double SMALLEST = 0.7;
+	private static final int MAX_LINES = 3;
 	private static final int SHADOW_STEPS = 9;
+	private static final Color OUTLINE = new Color(0x0B1024);
+	private static final FontRenderContext CONTEXT = new FontRenderContext(null, true, true);
 	private static Font strong;
 	private static Font medium;
 
-	private Card() {
+	private final Graphics2D graphics;
+	private final Text text;
+	private final Text.Style style;
+	private final int width;
+	private final int height;
+
+	private Card(Graphics2D graphics, Text text, int width, int height) {
+		this.graphics = graphics;
+		this.text = text;
+		this.style = text.style();
+		this.width = width;
+		this.height = height;
 	}
 
-	/** @return how visible the card is, from 0 to 1 */
-	public static double opacityAt(double second, double shotSeconds) {
-		return Math.clamp(Math.min((second - DELAY) / FADE, (shotSeconds - second) / FADE), 0, 1);
-	}
-
-	/** Text can be null. */
-	public static BufferedImage draw(Optional<BufferedImage> logo, String title, String subtitle, int width, int height) throws IOException {
+	public static BufferedImage draw(Optional<BufferedImage> logo, Text text, int width, int height) throws IOException {
 		BufferedImage card = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
 		Graphics2D graphics = card.createGraphics();
 		graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+		graphics.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
 		graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-		graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
 
 		try {
-			double size = Math.min(height * TITLE_SIZE, width * TITLE_SIZE * 0.8);
-			double logoHeight = logo.map(picture -> drawLogo(graphics, picture, width, height, title != null || subtitle != null)).orElse(0.0);
-			double top = logoHeight > 0 ? logoHeight + size * 0.5 : height / 2.0 - size * (title == null ? 0.2 : subtitle == null ? 0.5 : 0.8);
-
-			if (title != null) {
-				top += drawText(graphics, title, font(true, size), width, top) + size * 0.28;
-			}
-
-			if (subtitle != null) {
-				drawText(graphics, subtitle, spaced(font(false, size * SUBTITLE_SHARE)), width, top);
-			}
+			new Card(graphics, text, width, height).draw(logo);
 		} finally {
 			graphics.dispose();
 		}
 
 		return card;
+	}
+
+	private void draw(Optional<BufferedImage> logo) throws IOException {
+		double size = Math.min(height * TITLE_SIZE, width * TITLE_SIZE * (style == Text.Style.CLEAN ? 0.8 : 1.1));
+		double smallSize = size * (style == Text.Style.PIXEL ? PIXEL_SUBTITLE_SHARE : SUBTITLE_SHARE);
+		List<Shape> title = text.title() == null ? List.of() : write(text.title(), true, size);
+		List<Shape> subtitle = text.subtitle() == null ? List.of() : write(text.subtitle(), false, smallSize);
+		double logoEnd = logo.map(picture -> drawLogo(graphics, picture, width, height, !text.isEmpty())).orElse(0.0);
+		double gap = title.isEmpty() || subtitle.isEmpty() ? 0 : size * (style == Text.Style.PIXEL ? 0.45 : 0.3);
+		double block = blockHeight(title) + gap + blockHeight(subtitle);
+		double middle = height * (style == Text.Style.CAPTION ? CAPTION_PLACE : 0.5);
+		double top = logoEnd > 0 ? logoEnd + size * 0.5 : middle - block / 2;
+		Color color = text.color() == null ? Color.WHITE : new Color(text.color());
+		top = paint(title, top, size, subtitle.isEmpty() ? color : Color.WHITE);
+		paint(subtitle, top + gap, smallSize, color);
+	}
+
+	/** @return where the text ends */
+	private double paint(List<Shape> lines, double top, double size, Color color) {
+		double y = top;
+
+		for (Shape line : lines) {
+			Rectangle2D bounds = line.getBounds2D();
+			Shape placed = AffineTransform.getTranslateInstance((width - bounds.getWidth()) / 2 - bounds.getX(), y).createTransformedShape(line);
+
+			if (style == Text.Style.CLEAN) {
+				paintShadow(placed, size);
+			} else {
+				paintOutline(placed, size);
+			}
+
+			graphics.setColor(color);
+			graphics.fill(placed);
+			y += lineHeight(line) * (line == lines.getLast() ? 1 : LINE_HEIGHT + 0.35);
+		}
+
+		return y;
+	}
+
+	private void paintShadow(Shape shape, double size) {
+		graphics.setColor(new Color(0, 0, 0, 14));
+
+		for (int i = SHADOW_STEPS; i > 0; i--) {
+			graphics.setStroke(new BasicStroke((float) (size * 0.035 * i), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+			graphics.draw(shape);
+		}
+	}
+
+	private void paintOutline(Shape shape, double size) {
+		graphics.setColor(OUTLINE);
+		graphics.setStroke(new BasicStroke((float) (size * 0.2), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+		graphics.draw(shape);
+		Shape below = AffineTransform.getTranslateInstance(0, size * 0.07).createTransformedShape(shape);
+		graphics.draw(below);
+	}
+
+	private static double lineHeight(Shape line) {
+		return line.getBounds2D().getMaxY();
+	}
+
+	private static double blockHeight(List<Shape> lines) {
+		return lines.stream().mapToDouble(line -> lineHeight(line) * (line == lines.getLast() ? 1 : LINE_HEIGHT + 0.35)).sum();
+	}
+
+	/** Uses more lines if the letters would get too small in one. All lines get letters of the same size. */
+	private List<Shape> write(String words, boolean isTitle, double size) throws IOException {
+		List<Shape> lines = List.of();
+		double shrink = 0;
+
+		for (int count = 1; count <= MAX_LINES && shrink < SMALLEST; count++) {
+			List<Shape> attempt = new ArrayList<>();
+
+			for (String line : split(words, count)) {
+				attempt.add(shape(line, isTitle, size));
+			}
+
+			double widest = attempt.stream().mapToDouble(line -> line.getBounds2D().getWidth()).max().orElseThrow();
+			double fits = Math.min(1, width * TEXT_WIDTH / widest);
+
+			if (fits > shrink) {
+				shrink = fits;
+				lines = attempt;
+			}
+		}
+
+		AffineTransform smaller = AffineTransform.getScaleInstance(shrink, shrink);
+		return lines.stream().map(smaller::createTransformedShape).toList();
+	}
+
+	/** Splits words into lines that are about as long as each other. */
+	private static List<String> split(String words, int count) {
+		List<String> lines = new ArrayList<>();
+		String rest = words;
+
+		for (int left = count; left > 1 && rest.contains(" "); left--) {
+			int goal = rest.length() / left;
+			int before = rest.lastIndexOf(' ', goal);
+			int after = rest.indexOf(' ', goal);
+			int cut = before <= 0 || after > 0 && after - goal < goal - before ? after : before;
+			lines.add(rest.substring(0, cut));
+			rest = rest.substring(cut + 1);
+		}
+
+		lines.add(rest);
+		return lines;
+	}
+
+	/** @return the letters, from 0 to the size of a capital letter */
+	private Shape shape(String line, boolean isTitle, double size) throws IOException {
+		double letters = size * LETTER_HEIGHT;
+
+		if (style == Text.Style.PIXEL && PixelFont.canWrite(line)) {
+			return PixelFont.write(line, letters / PixelFont.CAPITAL);
+		}
+
+		Font font = isTitle || style != Text.Style.CLEAN ? font(true, size) : spaced(font(false, size));
+		return new TextLayout(line, font, CONTEXT).getOutline(AffineTransform.getTranslateInstance(0, letters));
 	}
 
 	/** @return where the logo ends */
@@ -94,32 +215,6 @@ public final class Card {
 		}
 
 		return current;
-	}
-
-	/** @return the height of the letters */
-	private static double drawText(Graphics2D graphics, String text, Font font, int width, double top) {
-		FontRenderContext context = graphics.getFontRenderContext();
-		TextLayout layout = new TextLayout(text, font, context);
-		double shrink = Math.min(1, width * TEXT_WIDTH / layout.getBounds().getWidth());
-
-		if (shrink < 1) {
-			layout = new TextLayout(text, font.deriveFont((float) (font.getSize2D() * shrink)), context);
-		}
-
-		double size = font.getSize2D() * shrink;
-		double letters = size * 0.73;
-		double left = (width - layout.getBounds().getWidth()) / 2 - layout.getBounds().getX();
-		Shape shape = layout.getOutline(AffineTransform.getTranslateInstance(left, top + letters));
-
-		for (int i = SHADOW_STEPS; i > 0; i--) {
-			graphics.setColor(new Color(0, 0, 0, 14));
-			graphics.setStroke(new BasicStroke((float) (size * 0.035 * i), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-			graphics.draw(shape);
-		}
-
-		graphics.setColor(Color.WHITE);
-		graphics.fill(shape);
-		return letters;
 	}
 
 	private static Font spaced(Font font) {

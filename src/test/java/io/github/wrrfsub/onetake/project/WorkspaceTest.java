@@ -140,11 +140,13 @@ class WorkspaceTest {
 
 	@Test
 	void theSecondPartOfASplitShotContinuesTheFirst() {
-		Effects effects = new Effects(0.5, 0.3, Transition.FLASH, "Title", null, List.of(new Role("walk", 2)), 10.0, null);
+		Effects effects = new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.FLASH, Sound.BOOM, new Text("Title", null, null, null),
+				List.of(new Role("walk", 2)), List.of(firework(1), firework(5)), 10.0, null);
 		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, key(0).view(), "b");
 
-		assertEquals(effects, parts.getFirst().effects());
-		assertEquals(new Effects(0.5, 0.3, Transition.CUT, null, null, List.of(new Role("walk", 4)), 12.0, null), parts.getLast().effects());
+		assertEquals(effects.withBursts(List.of(firework(1))), parts.getFirst().effects());
+		assertEquals(new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.CUT, Sound.NONE, Text.NONE,
+				List.of(new Role("walk", 4)), List.of(firework(1)), 12.0, null), parts.getLast().effects());
 	}
 
 	@Test
@@ -159,7 +161,7 @@ class WorkspaceTest {
 	}
 
 	private static Shot shot(String name, double seconds) {
-		return new Shot(name, seconds, List.of(key(0)), Easing.NONE, null, null, true, false, null, null);
+		return new Shot(name, seconds, List.of(key(0)), Easing.NONE, null, null, Weather.CLEAR, false, null, null);
 	}
 
 	private static Key key(double at) {
@@ -168,5 +170,18 @@ class WorkspaceTest {
 
 	private static Keyframe view(Vec3 position) {
 		return new Keyframe(position, position.add(0, 0, 10), 60);
+	}
+
+	private static Burst firework(double at) {
+		return new Burst(at, Burst.Kind.FIREWORK, Vec3.ZERO, null);
+	}
+
+	@Test
+	void changesTheSpeedOfTheWorldEvenly() {
+		Pace pace = new Pace(2, 0.5);
+		assertEquals(5, pace.worldSecond(4, 4), 1.0E-9);
+		assertEquals(3, pace.second(pace.worldSecond(3, 4), 4), 1.0E-9);
+		assertEquals(5, pace.before(1, 4).worldSecond(1, 1) + pace.after(1, 4).worldSecond(3, 3), 1.0E-9);
+		assertEquals(0, new Pace(0, 0).second(0, 4), 1.0E-9);
 	}
 }

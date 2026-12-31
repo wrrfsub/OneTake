@@ -12,6 +12,7 @@ import net.minecraft.world.level.Level;
 import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.PathInspector;
 import io.github.wrrfsub.onetake.scene.Sight;
@@ -21,7 +22,7 @@ final class LookTool extends RecordTool<LookTool.Input> {
 	private static final int MAX_VIEWS = 9;
 	private static final int WARM_UP_FRAMES = 20;
 
-	record Input(List<View> views, Double time, Boolean clearWeather, Boolean showPlayer, Followed follow) {
+	record Input(List<View> views, Double time, String weather, Boolean showPlayer, Followed follow) {
 	}
 
 	private final Jobs jobs;
@@ -44,7 +45,7 @@ final class LookTool extends RecordTool<LookTool.Input> {
 
 		OptionalDouble time = Arguments.optional(Arguments.timeOfDay("time", input.time()));
 		boolean showPlayer = Arguments.flag(input.showPlayer(), false);
-		boolean clearWeather = Arguments.flag(input.clearWeather(), true);
+		Weather weather = Arguments.choice("weather", input.weather(), Weather.class, Weather.CLEAR);
 
 		List<Double> moments = moments(views);
 
@@ -57,7 +58,7 @@ final class LookTool extends RecordTool<LookTool.Input> {
 		}
 
 		return jobs.run(() -> "taking pictures", () -> {
-			Snapshots snapshots = Snapshots.take(poses, moments, time, showPlayer, clearWeather, WARM_UP_FRAMES);
+			Snapshots snapshots = Snapshots.take(poses, moments, time, showPlayer, weather, WARM_UP_FRAMES);
 			return ToolResult.text(describe(poses) + (snapshots.terrainMissing() ? "\nSome of the world didn't load in time and may be missing." : ""))
 					.withJpeg(ContactSheet.jpeg(snapshots.pictures()));
 		});

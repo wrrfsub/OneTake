@@ -12,14 +12,20 @@ import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Burst;
 import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Follow;
 import io.github.wrrfsub.onetake.project.Key;
+import io.github.wrrfsub.onetake.project.Look;
+import io.github.wrrfsub.onetake.project.Pace;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Sound;
+import io.github.wrrfsub.onetake.project.Text;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.video.ContactSheet;
@@ -28,8 +34,13 @@ import io.github.wrrfsub.onetake.video.Take;
 
 final class FilmTool extends RecordTool<FilmTool.Input> {
 	record Input(String name, Integer place, List<View> keyframes, Double seconds, String easing, Double time, Double timeEnd,
-			Boolean clearWeather, Boolean showPlayer, String picture, String title, String subtitle, Double worldSpeed, Double shake,
-			String transition, List<Member> cast, Double replayStart, Followed follow, Boolean force) {
+			String weather, Boolean showPlayer, String look, String picture, String title, String subtitle, String textStyle, String textColor,
+			Double worldSpeed, Double worldSpeedEnd, Double shake, String transition, String sound, List<Happening> effects, List<Member> cast,
+			Double replayStart, Followed follow, Boolean draft, Boolean force) {
+	}
+
+	/** Something that happens in the shot, like a firework. */
+	record Happening(String kind, Double at, List<Double> position, String color) {
 	}
 
 	record Member(String act, Double start) {
@@ -62,13 +73,15 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 			production.media(shot.picture());
 		}
 
+		boolean draft = Arguments.flag(input.draft(), false);
+
 		if (!Arguments.flag(input.force(), false)) {
 			refuseProblems(shot, size.fps());
 		}
 
 		return jobs.run(production::progress, () -> {
 			workspace.change(project -> place < 0 ? project.with(shot) : project.withShotAt(place, shot));
-			return describe(production.film(shot, size));
+			return describe(draft ? production.draft(shot, size) : production.film(shot, size), draft);
 		});
 	}
 
@@ -85,7 +98,7 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		}
 
 		return new Shot(name, seconds, keys(input, views, seconds, easing), easing, time, timeEnd,
-				Arguments.flag(input.clearWeather(), true), Arguments.flag(input.showPlayer(), false), input.picture(), effects(input));
+				Arguments.choice("weather", input.weather(), Weather.class, Weather.CLEAR), Arguments.flag(input.showPlayer(), false), input.picture(), effects(input));
 	}
 
 	/** Where the shot starts in the replay, or null outside of replays. */
@@ -113,10 +126,41 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		}
 
 		return new Effects(
-				Arguments.number("world_speed", input.worldSpeed(), 0, Effects.MAX_SPEED, 1),
+				pace(input),
 				Arguments.number("shake", input.shake(), 0, 1, 0),
+				Arguments.choice("look", input.look(), Look.class, Look.NONE),
 				Arguments.choice("transition", input.transition(), Transition.class, Transition.CUT),
-				null, null, roles, moment(input), input.follow() == null ? null : input.follow().follow()).withText(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()));
+				Arguments.choice("sound", input.sound(), Sound.class, Sound.NONE),
+				new Text(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()),
+						Arguments.choice("text_style", input.textStyle(), Text.Style.class, Text.Style.CLEAN), Arguments.color("text_color", input.textColor())),
+				roles, bursts(input), moment(input), input.follow() == null ? null : input.follow().follow());
+	}
+
+	private static Pace pace(Input input) {
+		double start = Arguments.number("world_speed", input.worldSpeed(), 0, Pace.MAX, 1);
+		return new Pace(start, Arguments.number("world_speed_end", input.worldSpeedEnd(), 0, Pace.MAX, start));
+	}
+
+	private static List<Burst> bursts(Input input) {
+		List<Burst> bursts = new ArrayList<>();
+
+		if (input.effects() == null || input.effects().isEmpty()) {
+			return bursts;
+		}
+
+		for (Happening happening : Arguments.list("effects", input.effects(), Effects.MAX_BURSTS)) {
+			String name = "Effect " + (bursts.size() + 1);
+
+			if (happening.kind() == null) {
+				throw new ToolException(name + " needs kind.");
+			}
+
+			bursts.add(new Burst(Arguments.number(name + " at", happening.at(), 0, input.seconds(), 0),
+					Arguments.choice(name + " kind", happening.kind(), Burst.Kind.class, null),
+					Arguments.position(name + " position", happening.position()), Arguments.color(name + " color", happening.color())));
+		}
+
+		return bursts;
 	}
 
 	private List<Key> keys(Input input, List<View> views, double seconds, Easing easing) throws Exception {
@@ -151,8 +195,8 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		Follow follow = input.follow().follow();
 		Double moment = moment(input);
 		double start = moment == null ? startOf(input, follow.who()) : moment;
-		Track track = moment == null ? new Track(library.performance(follow.who()).orElseThrow()) : Followed.inReplay(follow.who());
-		double speed = Arguments.number("world_speed", input.worldSpeed(), 0, Effects.MAX_SPEED, 1);
+		Track track = moment == null ? new Track(library.performance(follow.who()).getFirst()) : Followed.inReplay(follow.who());
+		Pace pace = pace(input);
 		List<Key> keys = new ArrayList<>();
 		double earliest = 0;
 
@@ -160,7 +204,7 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 			String name = "Keyframe " + (i + 1);
 			double steady = views.size() == 1 ? 0 : seconds * i / (views.size() - 1);
 			double at = Arguments.number(name + " at", views.get(i).at(), earliest, seconds, Math.max(earliest, steady));
-			keys.add(new Key(at, input.follow().place(views.get(i), name, track, start + at * speed)));
+			keys.add(new Key(at, input.follow().place(views.get(i), name, track, start + pace.worldSecond(at, seconds))));
 			earliest = at + Shot.MIN_KEY_DISTANCE;
 		}
 
@@ -182,9 +226,10 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		}
 	}
 
-	private static ToolResult describe(Production.Filmed filmed) throws Exception {
+	private static ToolResult describe(Production.Filmed filmed, boolean draft) {
 		Take take = filmed.take();
-		String text = String.format(Locale.ROOT, "Filmed %s: %.1f s, %dx%d at %d fps. It's on the timeline. ",
+		String text = String.format(Locale.ROOT, draft ? "Tried %s: %.1f s. It's on the timeline, and make_video films it in full quality. "
+				: "Filmed %s: %.1f s, %dx%d at %d fps. It's on the timeline. ",
 				take.shot().name(), take.shot().seconds(), take.size().width(), take.size().height(), take.size().fps())
 				+ (filmed.problems().isEmpty() ? "No jumps or dark parts found." : "Problems:\n- " + String.join("\n- ", filmed.problems()))
 				+ "\nThe pictures go from the start to the end, " + ContactSheet.columns(filmed.pictures().size()) + " in a row.";

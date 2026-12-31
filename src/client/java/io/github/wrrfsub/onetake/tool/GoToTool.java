@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.scene.Permission;
 import io.github.wrrfsub.onetake.video.ContactSheet;
 
@@ -44,7 +45,7 @@ final class GoToTool extends RecordTool<GoToTool.Input> {
 			return eyes;
 		});
 
-		Snapshots snapshots = Snapshots.take(List.of(view), List.of(), OptionalDouble.empty(), false, true, WARM_UP_FRAMES);
+		Snapshots snapshots = Snapshots.take(List.of(view), List.of(), OptionalDouble.empty(), false, Weather.CLEAR, WARM_UP_FRAMES);
 		Vec3 reached = Game.callWithCamera(() -> Minecraft.getInstance().player.position());
 
 		if (reached.distanceTo(position) > CLOSE_ENOUGH) {

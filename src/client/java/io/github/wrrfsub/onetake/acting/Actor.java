@@ -1,10 +1,10 @@
 package io.github.wrrfsub.onetake.acting;
 
-import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonElement;
 import com.mojang.authlib.GameProfile;
@@ -30,10 +30,12 @@ public class Actor extends RemotePlayer {
 	private static final int USING_ITEM = 1;
 	private static final int USING_OFFHAND = 2;
 	private static final int DEATH_TICKS = 20;
+	private static final Vec3 NOWHERE = new Vec3(0, -10_000, 0);
 
 	private final Performance performance;
 	private final UUID player;
 	private final List<Map<EquipmentSlot, ItemStack>> outfits;
+	private final Supplier<PlayerSkin> skin;
 	private int outfit = -1;
 	private int capeTick = -1;
 	private float swung;
@@ -49,6 +51,7 @@ public class Actor extends RemotePlayer {
 		this.player = player;
 		this.performance = performance;
 		this.outfits = performance.outfits().stream().map(outfit -> unpack(level, outfit)).toList();
+		this.skin = skinOf(performance.skin());
 		setId(id);
 		noPhysics = true;
 	}
@@ -56,6 +59,15 @@ public class Actor extends RemotePlayer {
 	/** Somebody who doesn't have to be the player in front of the screen. They look like themselves if the server told who they are. */
 	public static Actor of(ClientLevel level, UUID player, String name, Performance performance, int id) {
 		return new Actor(level, player, name, performance, id);
+	}
+
+	private static Supplier<PlayerSkin> skinOf(Skin skin) {
+		if (skin == null) {
+			return null;
+		}
+
+		return skin.isBuiltIn() ? () -> DefaultPlayerSkin.get(skin.id())
+				: Minecraft.getInstance().getSkinManager().createLookup(skin.profile(), false);
 	}
 
 	/** Almost nothing happens by itself, only what {@link #show} says. */
@@ -93,14 +105,13 @@ public class Actor extends RemotePlayer {
 
 	@Override
 	public PlayerSkin getSkin() {
-		return performance.skin() == null ? super.getSkin()
-				: DefaultPlayerSkin.get(UUID.nameUUIDFromBytes(performance.skin().getBytes(StandardCharsets.UTF_8)));
+		return skin == null ? super.getSkin() : skin.get();
 	}
 
 	/** @param partialTick what the game will use to draw the frame, because some movements can only be set for a whole tick */
 	public void show(double second, float partialTick) {
 		Moment moment = performance.at(second);
-		setPos(moment.position());
+		setPos(performance.vanishes() && second > performance.seconds() ? moment.position().add(NOWHERE) : moment.position());
 		setYRot(moment.yaw());
 		setXRot(moment.pitch());
 		yHeadRot = moment.yaw();

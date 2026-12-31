@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,14 +21,20 @@ import io.github.wrrfsub.onetake.acting.Performance;
 import io.github.wrrfsub.onetake.project.Json;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.sound.Composer;
+import io.github.wrrfsub.onetake.sound.Song;
 
 /** The folder with everything OneTake reads and writes. Names from the AI can't lead out of it. */
 public final class Library {
 	private static final Logger LOGGER = LoggerFactory.getLogger("onetake");
 	private static final Pattern NAME = Pattern.compile("[a-z0-9_-]{1,40}");
 
+	/** Files with this ending are never from the player, so they can be replaced. */
+	private static final String COMPOSED = "-onetake.wav";
+	private static final double MUSIC_FADE = 1.5;
+
 	private final Path root;
-	private final Map<String, Performance> performances = new ConcurrentHashMap<>();
+	private final Map<String, List<Performance>> performances = new ConcurrentHashMap<>();
 
 	public Library(Path root) throws IOException {
 		this.root = root;
@@ -100,25 +107,27 @@ public final class Library {
 		return performances().resolve(checked(name) + ".json");
 	}
 
-	public void save(String name, Performance performance) throws IOException {
-		Files.writeString(performanceFile(name), Json.GSON.toJson(performance));
-		performances.put(name, performance);
+	/** @param people one, or several who act at the same time */
+	public void save(String name, List<Performance> people) throws IOException {
+		Files.writeString(performanceFile(name), Json.GSON.toJson(people));
+		performances.put(name, List.copyOf(people));
 	}
 
-	public Optional<Performance> performance(String name) {
-		Performance known = performances.get(name);
+	/** @return everybody who acts in it, or nobody if there is no such file */
+	public List<Performance> performance(String name) {
+		List<Performance> known = performances.get(name);
 
 		if (known != null || !isValidName(name) || !Files.exists(performanceFile(name))) {
-			return Optional.ofNullable(known);
+			return known == null ? List.of() : known;
 		}
 
 		try {
-			Performance read = Json.GSON.fromJson(Files.readString(performanceFile(name)), Performance.class);
+			List<Performance> read = List.of(Json.GSON.fromJson(Files.readString(performanceFile(name)), Performance[].class));
 			performances.put(name, read);
-			return Optional.of(read);
+			return read;
 		} catch (IOException | RuntimeException e) {
 			LOGGER.warn("OneTake can't read the performance {}", name, e);
-			return Optional.empty();
+			return List.of();
 		}
 	}
 
@@ -134,7 +143,16 @@ public final class Library {
 
 	public List<Cast.Member> cast(List<Role> roles) {
 		return roles.stream()
-				.flatMap(role -> performance(role.performance()).map(found -> new Cast.Member(found, role.start())).stream()).toList();
+				.flatMap(role -> performance(role.performance()).stream().map(found -> new Cast.Member(found, role.start()))).toList();
+	}
+
+	/** Writes music into the media folder. @return the name of the file */
+	public String compose(String name, Song song) throws IOException {
+		String file = checked(name) + COMPOSED;
+		Path unfinished = root.resolve(file);
+		Composer.compose(song).write(unfinished, MUSIC_FADE);
+		Files.move(unfinished, media().resolve(file), StandardCopyOption.REPLACE_EXISTING);
+		return file;
 	}
 
 	public List<String> allMedia() throws IOException {

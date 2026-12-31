@@ -1,7 +1,7 @@
 {
 	"name": "film",
 	"title": "Film a shot",
-	"description": "Puts a shot on the timeline and films it, with a camera that flies smoothly through the keyframes. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. The same name replaces the shot. In a replay it films what happened there.",
+	"description": "Puts a shot on the timeline and films it, with a camera that flies smoothly through the keyframes. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take, with their look and titles, and problems like jumps. The same name replaces the shot. In a replay it films what happened there. Use draft to try things quickly.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
@@ -94,13 +94,34 @@
 				"maximum": 24000,
 				"description": "Time of day at the end, for a time-lapse. Needs time."
 			},
-			"clear_weather": {
-				"type": "boolean",
-				"description": "Hide rain and thunder. Default true."
+			"weather": {
+				"type": "string",
+				"enum": [
+					"world",
+					"clear",
+					"rain",
+					"thunder"
+				],
+				"description": "The weather in the picture. Rain and thunder also make the sky dark, and rain needs a place where it can rain. world keeps the real one. Default clear."
 			},
 			"show_player": {
 				"type": "boolean",
 				"description": "Show the player, who stands where they are in the world. Default false."
+			},
+			"look": {
+				"type": "string",
+				"enum": [
+					"none",
+					"vivid",
+					"warm",
+					"cold",
+					"film",
+					"dream",
+					"night",
+					"retro",
+					"noir"
+				],
+				"description": "Colours of the shot in the finished video. vivid is strong and clear, warm is golden, cold is blue, film has blue shadows and orange light like in the cinema, dream is soft and bright, night makes dark places visible, retro is faded, noir is black and white. Use one or two looks for a whole video. Changing it needs no new filming. Default none."
 			},
 			"picture": {
 				"type": "string",
@@ -109,18 +130,38 @@
 			"title": {
 				"type": "string",
 				"maxLength": 80,
-				"description": "Big text in the middle of the picture. Under the logo if there is one. Looks best with a few words."
+				"description": "Big text in the picture. Under the logo if there is one. Looks best with one to four words."
 			},
 			"subtitle": {
 				"type": "string",
 				"maxLength": 80,
 				"description": "Smaller text below the title, like a server address."
 			},
+			"text_style": {
+				"type": "string",
+				"enum": [
+					"clean",
+					"pixel",
+					"caption"
+				],
+				"description": "clean fades in small and elegant. pixel uses the letters of the game with a thick outline and slams into the picture, for trailers. caption is bold text in the lower part that pops up, for vertical shorts. Default clean."
+			},
+			"text_color": {
+				"type": "string",
+				"pattern": "^#[0-9a-fA-F]{6}$",
+				"description": "Colour of the subtitle, or of the title if there is no subtitle. Default white."
+			},
 			"world_speed": {
 				"type": "number",
 				"minimum": 0,
 				"maximum": 8,
-				"description": "How fast time goes by in the world, not for the camera. 0.25 is slow motion, 0 freezes everything while the camera moves, 4 makes creatures and water hurry. Works in singleplayer and in replays. Default 1."
+				"description": "How fast time goes by in the world, not for the camera. 0.25 is slow motion, 0 freezes everything while the camera moves, 4 makes creatures and water hurry. Works in singleplayer, in replays and for the cast. Default 1."
+			},
+			"world_speed_end": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 8,
+				"description": "World speed at the end of the shot, for a speed ramp: 2 to 0.3 rushes in and then slows down. Default: the same as world_speed."
 			},
 			"shake": {
 				"type": "number",
@@ -136,6 +177,64 @@
 					"flash"
 				],
 				"description": "How this shot starts: a hard cut, through black, or with a white flash. Default cut. Use the others rarely, black for a new chapter and flash on a strong beat."
+			},
+			"sound": {
+				"type": "string",
+				"enum": [
+					"none",
+					"whoosh",
+					"hit",
+					"boom",
+					"riser",
+					"shutter"
+				],
+				"description": "A sound at the cut into this shot: whoosh for fast changes, hit for a strong beat, boom for the biggest moment or a title, riser gets louder for two seconds before the cut, shutter is a camera click. Default none. Use it on a few cuts, not on all."
+			},
+			"effects": {
+				"type": "array",
+				"maxItems": 60,
+				"items": {
+					"type": "object",
+					"properties": {
+						"kind": {
+							"type": "string",
+							"enum": [
+								"firework",
+								"lightning",
+								"explosion",
+								"magic",
+								"hearts",
+								"smoke"
+							],
+							"description": "firework explodes in the air, 10 to 30 blocks above the ground looks best. lightning strikes the ground and lights up everything. explosion breaks nothing. magic is a burst of light and colour, for example for somebody who disappears. smoke hides somebody who appears or leaves."
+						},
+						"at": {
+							"type": "number",
+							"minimum": 0,
+							"description": "Seconds after the start of the shot. Default 0. A firework looks best 0.3 to 1 second later."
+						},
+						"position": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"minItems": 3,
+							"maxItems": 3,
+							"description": "Where it happens, as [x, y, z]."
+						},
+						"color": {
+							"type": "string",
+							"pattern": "^#[0-9a-fA-F]{6}$",
+							"description": "Colour of fireworks and magic, like #FFC83D. Default: bright colours that change."
+						}
+					},
+					"required": [
+						"kind",
+						"position"
+					],
+					"additionalProperties": false
+				},
+				"description": "Things that happen in the world during the shot. They are only in the picture and break nothing."
 			},
 			"cast": {
 				"type": "array",
@@ -179,6 +278,10 @@
 				},
 				"additionalProperties": false,
 				"description": "The camera moves along with somebody, and the keyframes are told from where they are at that time instead of with coordinates of the world. One keyframe at [0, 2, -4] flies behind them, [0, 1.5, 3] looks into their face, [2.5, 0.4, 0] runs beside their feet. Two keyframes move the camera from one side of them to the other."
+			},
+			"draft": {
+				"type": "boolean",
+				"description": "Only try the shot: takes a few seconds, puts it on the timeline and returns the same pictures. make_video films it in full quality later. Best way to plan a whole video. Default false."
 			},
 			"force": {
 				"type": "boolean",

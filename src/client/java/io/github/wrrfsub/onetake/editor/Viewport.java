@@ -14,8 +14,8 @@ import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.ShotCamera;
+import io.github.wrrfsub.onetake.project.Text;
 import io.github.wrrfsub.onetake.studio.Studio;
-import io.github.wrrfsub.onetake.video.Card;
 
 /** The live picture, with the path of the camera drawn into it. */
 final class Viewport extends AbstractWidget {
@@ -95,7 +95,9 @@ final class Viewport extends AbstractWidget {
 	/** What is added when the video is cut. While nothing plays, titles stay visible, so that the player can change them. */
 	private void drawEffects(GuiGraphicsExtractor graphics, Area frame, Project.Moment now) {
 		double seconds = now.shot().seconds();
-		card.draw(graphics, frame, editor.isPlaying() ? Card.opacityAt(now.second(), seconds) : 1);
+		Text.Style style = now.shot().effects().text().style();
+		boolean playing = editor.isPlaying();
+		card.draw(graphics, frame, playing ? style.opacityAt(now.second(), seconds) : 1, playing ? style.scaleAt(now.second()) : 1);
 
 		if (!editor.isFlying()) {
 			Fade in = editor.project().fadeInOf(now.index());

@@ -10,13 +10,18 @@ import net.minecraft.world.phys.Vec3;
 
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Burst;
 import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Key;
+import io.github.wrrfsub.onetake.project.Look;
+import io.github.wrrfsub.onetake.project.Pace;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Sound;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.video.Library;
 
@@ -97,9 +102,9 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 		Shot shot = project.shots().get(index);
 		double start = project.startOf(index);
 		StringBuilder text = new StringBuilder(String.format(Locale.ROOT, "%d. %s, %.2f to %.2f s, easing %s, %s, %s%s%s%s",
-				index + 1, shot.name(), start, start + shot.seconds(), shot.easing().name().toLowerCase(Locale.ROOT), time(shot),
+				index + 1, shot.name(), start, start + shot.seconds(), lower(shot.easing()), time(shot),
 				production.isFilmed(shot, project.size()) ? "filmed" : "not filmed like this yet",
-				shot.clearWeather() ? "" : ", keeps the weather",
+				shot.weather() == Weather.CLEAR ? "" : ", weather " + lower(shot.weather()),
 				shot.showPlayer() ? ", shows the player" : "",
 				shot.picture() == null ? "" : ", with " + shot.picture()));
 		text.append(describe(shot.effects()));
@@ -126,19 +131,34 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 		}
 
 		if (effects.transition() != Transition.CUT) {
-			text.append(", transition ").append(effects.transition().name().toLowerCase(Locale.ROOT));
+			text.append(", transition ").append(lower(effects.transition()));
 		}
 
-		if (effects.speed() != 1) {
-			text.append(String.format(Locale.ROOT, ", world_speed %.2f", effects.speed()));
+		if (effects.sound() != Sound.NONE) {
+			text.append(", sound ").append(lower(effects.sound()));
+		}
+
+		if (effects.look() != Look.NONE) {
+			text.append(", look ").append(lower(effects.look()));
+		}
+
+		if (!effects.pace().equals(Pace.NORMAL)) {
+			text.append(String.format(Locale.ROOT, ", world_speed %.2f", effects.pace().start()));
+			text.append(effects.pace().isSteady() ? "" : String.format(Locale.ROOT, ", world_speed_end %.2f", effects.pace().end()));
 		}
 
 		if (effects.shake() != 0) {
 			text.append(String.format(Locale.ROOT, ", shake %.2f", effects.shake()));
 		}
 
-		if (effects.hasText()) {
-			text.append(", title \"").append(effects.title()).append("\", subtitle \"").append(effects.subtitle()).append('"');
+		if (!effects.text().isEmpty()) {
+			text.append(effects.text().title() == null ? "" : ", title \"" + effects.text().title() + '"')
+					.append(effects.text().subtitle() == null ? "" : ", subtitle \"" + effects.text().subtitle() + '"').append(", text_style ").append(lower(effects.text().style()));
+			text.append(effects.text().color() == null ? "" : String.format(Locale.ROOT, ", text_color #%06X", effects.text().color()));
+		}
+
+		for (Burst burst : effects.bursts()) {
+			text.append(String.format(Locale.ROOT, ", effect %s at %.2f s %s", lower(burst.kind()), burst.at(), position(burst.position())));
 		}
 
 		for (Role role : effects.roles()) {
@@ -146,6 +166,10 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 		}
 
 		return text.toString();
+	}
+
+	private static String lower(Enum<?> value) {
+		return value.name().toLowerCase(Locale.ROOT);
 	}
 
 	private static String time(Shot shot) {

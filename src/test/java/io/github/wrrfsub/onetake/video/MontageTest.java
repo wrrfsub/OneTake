@@ -16,6 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.github.wrrfsub.onetake.project.Fade;
+import io.github.wrrfsub.onetake.project.Look;
+import io.github.wrrfsub.onetake.project.Sound;
+import io.github.wrrfsub.onetake.project.Text;
 
 /** Needs ffmpeg, like the mod itself. */
 class MontageTest {
@@ -33,12 +36,12 @@ class MontageTest {
 		ffmpeg.run(List.of("-f", "lavfi", "-i", "color=white:size=100x50", "-frames:v", "1", logo.toString()));
 		ffmpeg.run(List.of("-f", "lavfi", "-i", "sine=duration=1", song.toString()));
 
-		BufferedImage card = Card.draw(Optional.of(ffmpeg.picture(logo)), null, null, 320, 180);
+		BufferedImage card = Card.draw(Optional.of(ffmpeg.picture(logo)), Text.NONE, 320, 180);
 		Montage montage = new Montage(ffmpeg, 320, 180, 30);
 		Path video = library.videoFile("trailer");
 		double seconds = montage.make(List.of(
-				new Clip(red, 1, Fade.NONE, Fade.NONE, Optional.empty()),
-				new Clip(blue, 2, Fade.NONE, new Fade(0.5, 0), Optional.of(card))),
+				new Clip(red, 1, Fade.NONE, Fade.NONE, Optional.empty(), Text.Style.CLEAN, Look.NONE, Sound.WHOOSH),
+				new Clip(blue, 2, Fade.NONE, new Fade(0.5, 0), Optional.of(card), Text.Style.PIXEL, Look.WARM, Sound.HIT)),
 				Optional.of(new Montage.Soundtrack(song, 0, 0.5)), video, done -> { });
 
 		assertEquals(3, seconds, 1.0E-9);

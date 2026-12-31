@@ -40,15 +40,19 @@ import io.github.wrrfsub.onetake.chat.Assistants;
 import io.github.wrrfsub.onetake.mcp.McpServer;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Burst;
 import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Follow;
 import io.github.wrrfsub.onetake.project.Key;
+import io.github.wrrfsub.onetake.project.Pace;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.ShotCamera;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
+import io.github.wrrfsub.onetake.sound.Song;
 import io.github.wrrfsub.onetake.studio.Studio;
 import io.github.wrrfsub.onetake.tool.Jobs;
 import io.github.wrrfsub.onetake.tool.Production;
@@ -68,6 +72,8 @@ public final class Editor {
 	private static final float FOLLOWING_FOV = 60;
 	private static final int INSPECTED_FPS = 20;
 	private static final double SAME_TIME = 0.02;
+	private static final double FIREWORK_HEIGHT = 8;
+	private static final double SONG_SECONDS = 30;
 	private static final double SAME_MOMENT = 0.3;
 	private static final double SECOND = 1_000_000_000;
 	private static final long NOTICE_MILLIS = 8000;
@@ -139,9 +145,9 @@ public final class Editor {
 			Track track = ReplayWorld.current().orElseThrow().replay().track(Follow.PLAYER).orElseThrow();
 			camera.moveTo(viewOf(track, Angle.BEHIND, 0).pose());
 			flying = true;
-		} else if (project().shots().isEmpty() || browsing) {
+		} else if (isNew || project().shots().isEmpty() || browsing) {
 			camera.moveTo(player);
-			flying = true;
+			flying = browsing || project().shots().isEmpty();
 		}
 
 		isNew = false;
@@ -227,27 +233,31 @@ public final class Editor {
 	}
 
 	/** In replays, the timeline follows the replay, so the picture and the camera fit together. */
-	private void playOn(double seconds) {
+	private void playOn(double passed) {
 		Project.Moment now = now().orElseThrow();
 		Double moment = now.shot().effects().moment();
-		double speed = now.shot().effects().speed();
+		Pace pace = now.shot().effects().pace();
+		double seconds = now.shot().seconds();
+		double world = pace.worldSecond(now.second(), seconds);
+		double speed = pace.at(now.second(), seconds);
 		ReplayWorld replay = ReplayWorld.current().orElse(null);
 
-		if (replay != null && moment != null && speed > 0 && moment + now.second() * speed < replay.info().seconds() - SAME_TIME) {
-			double second = (replay.second() - moment) / speed;
+		if (replay != null && moment != null && speed > 0 && moment + world < replay.info().seconds() - SAME_TIME) {
+			double second = pace.second(replay.second() - moment, seconds);
 
 			if (Math.abs(second - now.second()) < SAME_MOMENT && replay.isPlaying()) {
 				playhead += Math.max(0, second - now.second());
+				replay.play(speed);
 				return;
 			}
 
-			replay.seek(moment + now.second() * speed);
+			replay.seek(moment + world);
 			replay.play(speed);
 		} else if (replay != null) {
 			replay.pause();
 		}
 
-		playhead += seconds;
+		playhead += passed;
 	}
 
 	/** Lets the replay show what the shot shows. */
@@ -255,8 +265,12 @@ public final class Editor {
 		Double moment = now.shot().effects().moment();
 
 		if (moment != null) {
-			ReplayWorld.current().ifPresent(replay -> replay.seek(moment + now.second() * now.shot().effects().speed()));
+			ReplayWorld.current().ifPresent(replay -> replay.seek(moment + worldSecond(now)));
 		}
+	}
+
+	private static double worldSecond(Project.Moment now) {
+		return now.shot().effects().pace().worldSecond(now.second(), now.shot().seconds());
 	}
 
 	/** Whether the player looks around in the replay instead of the timeline. */
@@ -509,8 +523,8 @@ public final class Editor {
 	/** @return how far the replay is after the start of the shot, in seconds of the shot */
 	private double secondInReplay(Shot shot) {
 		Effects effects = shot.effects();
-		return effects.moment() == null || effects.speed() == 0 ? 0
-				: ReplayWorld.current().map(replay -> (replay.second() - effects.moment()) / effects.speed()).orElse(0.0);
+		return effects.moment() == null ? 0
+				: ReplayWorld.current().map(replay -> effects.pace().second(replay.second() - effects.moment(), shot.seconds())).orElse(0.0);
 	}
 
 	/** Lets the selected keyframe show what the camera sees now. */
@@ -525,7 +539,7 @@ public final class Editor {
 		camera.moveTo(view);
 
 		if (insert(new Shot(project().freeName(), NEW_SHOT_SECONDS, List.of(new Key(0, Keyframe.of(view))), Easing.NONE,
-				null, null, true, false, null, effectsOfNext()))) {
+				null, null, Weather.CLEAR, false, null, effectsOfNext()))) {
 			playhead += NEW_SHOT_SECONDS - 1.0 / project().size().fps();
 			flying = true;
 			addingKeyframes = true;
@@ -547,7 +561,7 @@ public final class Editor {
 			effects = effects.withFollow(new Follow(person.get().name(), false));
 		}
 
-		addAndPlay(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, true, effects.roles().isEmpty(), null, effects));
+		addAndPlay(new Shot(project().freeName(), move.seconds(), keys, Easing.BOTH, null, null, Weather.CLEAR, effects.roles().isEmpty(), null, effects));
 	}
 
 	/** Adds a shot in which the camera goes along with somebody in the replay. */
@@ -555,7 +569,7 @@ public final class Editor {
 		ReplayWorld replay = ReplayWorld.current().orElseThrow();
 		Track track = replay.replay().track(who).orElseThrow();
 		double moment = replay.second();
-		addAndPlay(new Shot(project().freeName(), Angle.SECONDS, List.of(new Key(0, viewOf(track, angle, moment))), Easing.NONE, null, null, true, false, null,
+		addAndPlay(new Shot(project().freeName(), Angle.SECONDS, List.of(new Key(0, viewOf(track, angle, moment))), Easing.NONE, null, null, Weather.CLEAR, false, null,
 				effectsOfNext().withFollow(new Follow(who, true))));
 	}
 
@@ -612,14 +626,14 @@ public final class Editor {
 	}
 
 	private Effects effectsOfNextRoles() {
-		return now().map(now -> Effects.NONE.withRoles(now.shot().effects().after(now.shot().seconds()).roles()))
+		return now().map(now -> Effects.NONE.withRoles(now.shot().effects().after(now.shot().seconds(), now.shot().seconds()).roles()))
 				.orElseGet(() -> Effects.NONE.withRoles(rolesOfFirstShot));
 	}
 
 	/** Everybody who is in the world at the playhead. */
 	void place(Cast cast) {
 		now().ifPresentOrElse(
-				now -> cast.show(library.cast(now.shot()), now.second() * now.shot().effects().speed()),
+				now -> cast.show(library.cast(now.shot()), worldSecond(now)),
 				() -> cast.show(library.cast(rolesOfFirstShot), 0));
 	}
 
@@ -660,7 +674,7 @@ public final class Editor {
 		String name = freePerformanceName();
 
 		try {
-			library.save(name, finished.finish());
+			library.save(name, List.of(finished.finish()));
 		} catch (IOException e) {
 			LOGGER.error("OneTake can't save what was recorded", e);
 			notify(Component.literal(String.valueOf(e.getMessage())));
@@ -726,6 +740,16 @@ public final class Editor {
 		}
 
 		return changed;
+	}
+
+	/** Lets something happen at the playhead, where the camera looks. */
+	void addBurst(Burst.Kind kind) {
+		now().ifPresent(now -> {
+			Vec3 place = focusOf(pose());
+			Burst burst = new Burst(now.second(), kind, kind == Burst.Kind.FIREWORK ? place.add(0, FIREWORK_HEIGHT, 0) : place, null);
+			changeShot(now.index(), old -> old.withEffects(old.effects().withBursts(Stream.concat(old.effects().bursts().stream(), Stream.of(burst))
+					.sorted(Comparator.comparingDouble(Burst::at)).limit(Effects.MAX_BURSTS).toList())));
+		});
 	}
 
 	private static Vec3 focusOf(CameraPose view) {
@@ -867,6 +891,23 @@ public final class Editor {
 		return pathProblems;
 	}
 
+	/** Writes music that is as long as the video. */
+	void writeMusic(Song.Mood mood) {
+		pause();
+		double seconds = project().shots().isEmpty() ? SONG_SECONDS : project().seconds();
+		Song song = Song.lasting(seconds, mood, System.nanoTime());
+
+		try {
+			jobs.submit(() -> Component.translatable("onetake.editor.writing_music").getString(), () -> {
+				String file = library.compose(mood.name().toLowerCase(Locale.ROOT), song);
+				workspace.change(project -> project.withMusic(file, 0));
+				return ToolResult.text(file);
+			});
+		} catch (ToolException e) {
+			notify(Component.literal(e.getMessage()));
+		}
+	}
+
 	/** What is known about the music so far. Listening to it takes a moment. */
 	Optional<Music> music() {
 		String name = project().music();
@@ -876,8 +917,10 @@ public final class Editor {
 			return Optional.empty();
 		}
 
-		if (!name.equals(heardMusic)) {
-			heardMusic = name;
+		String version = name + library.media().resolve(name).toFile().lastModified();
+
+		if (!version.equals(heardMusic)) {
+			heardMusic = version;
 			music = CompletableFuture.supplyAsync(() -> {
 				try {
 					return Music.listen(Ffmpeg.find(library.programs()), library.media().resolve(name));

@@ -1,8 +1,12 @@
 package io.github.wrrfsub.onetake.editor;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
@@ -19,13 +23,19 @@ import net.minecraft.util.Mth;
 
 import io.github.wrrfsub.onetake.camera.Easing;
 import io.github.wrrfsub.onetake.camera.Keyframe;
+import io.github.wrrfsub.onetake.project.Burst;
 import io.github.wrrfsub.onetake.project.Effects;
 import io.github.wrrfsub.onetake.project.Follow;
+import io.github.wrrfsub.onetake.project.Look;
+import io.github.wrrfsub.onetake.project.Pace;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
+import io.github.wrrfsub.onetake.project.Sound;
+import io.github.wrrfsub.onetake.project.Text;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 
 /** The settings of what is selected: a keyframe, a shot, or else the whole video. */
@@ -46,6 +56,7 @@ final class Inspector {
 			new int[] {1920, 804},
 			new int[] {1080, 1920}, new int[] {1080, 1080});
 	private static final List<Integer> RATES = List.of(60, 30, 24);
+	private static final Map<String, Integer> COLORS = colors();
 
 	/** @param widget or null for a heading */
 	private record Row(BooleanSupplier visible, Supplier<Component> heading, AbstractWidget widget) {
@@ -79,11 +90,7 @@ final class Inspector {
 
 		heading(shot, () -> Component.literal(shot().name()));
 		number(shot, "length", 0.02, () -> shot().seconds(), (old, seconds) -> old.lasting(seconds), seconds());
-		add(shot, choice("movement", () -> easing(shot().easing()), menu -> {
-			for (Easing easing : Easing.values()) {
-				menu.choice(Component.literal(easing(easing)), "", shot().easing() == easing, () -> change(old -> old.withEasing(easing)));
-			}
-		}));
+		add(shot, choice("movement", Easing.values(), () -> shot().easing(), Shot::withEasing));
 		add(shot, choice("time_mode", () -> text("time_mode." + timeMode()).getString(), menu -> {
 			chooseTime(menu, "world", old -> old.withTime(null, null));
 			chooseTime(menu, "fixed", old -> old.withTime(old.time() == null ? SUNSET : old.time(), null));
@@ -91,7 +98,7 @@ final class Inspector {
 		}));
 		clock(() -> shot.getAsBoolean() && shot().time() != null, "time", () -> shot().time(), (old, time) -> old.withTime(time, old.timeEnd()));
 		clock(() -> shot.getAsBoolean() && shot().timeEnd() != null, "time_end", () -> shot().timeEnd(), (old, time) -> old.withTime(old.time(), time));
-		add(shot, new Switch(text("weather"), () -> shot().clearWeather(), () -> change(old -> old.withClearWeather(!old.clearWeather()))));
+		add(shot, choice("weather", Weather.values(), () -> shot().weather(), Shot::withWeather));
 		add(() -> shot.getAsBoolean() && ReplayWorld.current().isEmpty(), new Switch(text("player"), () -> shot().showPlayer(), () -> change(old -> old.withShowPlayer(!old.showPlayer()))));
 
 		BooleanSupplier inReplay = () -> shot.getAsBoolean() && effects().moment() != null && ReplayWorld.current().isPresent();
@@ -109,20 +116,36 @@ final class Inspector {
 				() -> change(old -> old.withEffects(old.effects().withFollow(new Follow(old.effects().follow().who(), !old.effects().follow().turns()))))));
 
 		heading(shot, () -> text("effects"));
-		add(shot, choice("transition", () -> transition(effects().transition()), menu -> {
-			for (Transition transition : Transition.values()) {
-				menu.choice(Component.literal(transition(transition)), "", effects().transition() == transition,
-						() -> change(old -> old.withEffects(old.effects().withTransition(transition))));
-			}
-		}));
-		effect(shot, "world_speed", 0.02, () -> effects().speed(), (old, speed) -> old.withSpeed(Math.clamp(speed, 0, Effects.MAX_SPEED)),
-				speed -> speed == 0 ? text("frozen").getString() : String.format(Locale.ROOT, "%.2fx", speed));
+		add(shot, choice("look", Look.values(), () -> effects().look(), (old, look) -> old.withEffects(old.effects().withLook(look))));
+		add(shot, choice("transition", Transition.values(), () -> effects().transition(), (old, transition) -> old.withEffects(old.effects().withTransition(transition))));
+		add(shot, choice("sound", Sound.values(), () -> effects().sound(), (old, sound) -> old.withEffects(old.effects().withSound(sound))));
+		effect(shot, "world_speed", 0.02, () -> effects().pace().start(), (old, speed) -> old.withPace(old.pace().isSteady()
+				? new Pace(limited(speed), limited(speed)) : new Pace(limited(speed), old.pace().end())), Inspector::speed);
+		effect(shot, "world_speed_end", 0.02, () -> effects().pace().end(), (old, speed) -> old.withPace(new Pace(old.pace().start(), limited(speed))),
+				Inspector::speed);
 		add(shot, new NumberField(text("shake"), () -> effects().shake(), shake -> drag(old -> old.withShake(Math.clamp(shake, 0, 1))),
 				editor.workspace()::finishDrag, 0.01, shake -> String.format(Locale.ROOT, "%.0f%%", shake * 100)).between(0, 1));
-		add(shot, new TextField(text("title_text"), () -> effects().title(), title -> drag(old -> old.withText(title, old.subtitle())),
+		add(shot, choice("bursts", () -> effects().bursts().isEmpty() ? text("bursts.none").getString() : String.valueOf(effects().bursts().size()), menu -> {
+			menu.heading(text("bursts.add"));
+
+			for (Burst.Kind kind : Burst.Kind.values()) {
+				menu.choice(text("bursts." + kind.name().toLowerCase(Locale.ROOT)), "", false, () -> editor.addBurst(kind));
+			}
+
+			if (!effects().bursts().isEmpty()) {
+				menu.divider().action(Icon.TRASH, text("bursts.remove"), "", () -> change(old -> old.withEffects(old.effects().withBursts(List.of()))));
+			}
+		}));
+
+		heading(shot, () -> text("text"));
+		add(shot, new TextField(text("title_text"), () -> effects().text().title(), title -> drag(old -> old.withText(old.text().withTitle(title))),
 				editor.workspace()::finishDrag, MAX_TEXT));
-		add(shot, new TextField(text("subtitle_text"), () -> effects().subtitle(), subtitle -> drag(old -> old.withText(old.title(), subtitle)),
+		add(shot, new TextField(text("subtitle_text"), () -> effects().text().subtitle(), subtitle -> drag(old -> old.withText(old.text().withSubtitle(subtitle))),
 				editor.workspace()::finishDrag, MAX_TEXT));
+		BooleanSupplier written = () -> shot.getAsBoolean() && !effects().text().isEmpty();
+		add(written, choice("text_style", Text.Style.values(), () -> effects().text().style(), (old, style) -> old.withEffects(old.effects().withText(old.effects().text().withStyle(style)))));
+		add(written, choice("text_color", () -> text("color." + colorName()).getString(), menu -> COLORS.forEach((name, color) ->
+				menu.choice(text("color." + name), "", name.equals(colorName()), () -> change(old -> old.withEffects(old.effects().withText(old.effects().text().withColor(color))))))));
 		add(shot, choice("logo", () -> shot().picture() == null ? text("no_logo").getString() : shot().picture(), menu -> {
 			menu.choice(text("no_logo"), "", shot().picture() == null, () -> change(old -> old.withPicture(null)));
 
@@ -164,6 +187,18 @@ final class Inspector {
 				Inspector::degrees));
 		add(editor::isFlying, new NumberField(text("speed"), () -> editor.camera().speed(), speed -> editor.camera().setSpeed(speed),
 				() -> { }, 0.05, speed -> String.format(Locale.ROOT, "%.1fx", speed)).between(0, FreeCamera.FASTEST));
+	}
+
+	private static Map<String, Integer> colors() {
+		Map<String, Integer> colors = new LinkedHashMap<>();
+		colors.put("white", null);
+		colors.put("yellow", 0xFFE14D);
+		colors.put("orange", 0xFF9B3D);
+		colors.put("red", 0xFF5A4F);
+		colors.put("blue", 0x5CE1FF);
+		colors.put("green", 0x7CFF8A);
+		colors.put("purple", 0xC79BFF);
+		return colors;
 	}
 
 	List<AbstractWidget> widgets() {
@@ -287,8 +322,17 @@ final class Inspector {
 		return effects.withRoles(effects.roles().stream().map(role -> new Role(role.performance(), Math.max(0, role.start() + shift))).toList());
 	}
 
-	private static String transition(Transition transition) {
-		return text("transition." + transition.name().toLowerCase(Locale.ROOT)).getString();
+	private static double limited(double speed) {
+		return Math.clamp(speed, 0, Pace.MAX);
+	}
+
+	private static String speed(double speed) {
+		return speed == 0 ? text("frozen").getString() : String.format(Locale.ROOT, "%.2fx", speed);
+	}
+
+	private String colorName() {
+		Integer color = effects().text().color();
+		return COLORS.entrySet().stream().filter(entry -> Objects.equals(entry.getValue(), color)).map(Map.Entry::getKey).findFirst().orElse("own");
 	}
 
 	private Effects effects() {
@@ -311,6 +355,19 @@ final class Inspector {
 		return new ChoiceField(overlay, text(name), value, fill);
 	}
 
+	/** A setting with a few possible values. Their names are in the language file. */
+	private <E extends Enum<E>> ChoiceField choice(String name, E[] values, Supplier<E> value, BiFunction<Shot, E, Shot> change) {
+		return choice(name, () -> nameOf(name, value.get()).getString(), menu -> {
+			for (E option : values) {
+				menu.choice(nameOf(name, option), "", value.get() == option, () -> change(old -> change.apply(old, option)));
+			}
+		});
+	}
+
+	private static Component nameOf(String setting, Enum<?> value) {
+		return text(setting + "." + value.name().toLowerCase(Locale.ROOT));
+	}
+
 	private void change(UnaryOperator<Shot> change) {
 		editor.changeShot(editor.selectedShot(), change);
 	}
@@ -321,10 +378,6 @@ final class Inspector {
 
 	private String timeMode() {
 		return shot().time() == null ? "world" : shot().timeEnd() == null ? "fixed" : "moves";
-	}
-
-	private static String easing(Easing easing) {
-		return text("movement." + easing.name().toLowerCase(Locale.ROOT)).getString();
 	}
 
 	private void resize(int width, int height, int fps) {
@@ -352,7 +405,7 @@ final class Inspector {
 	}
 
 	private static String degrees(double fov) {
-		return String.format(Locale.ROOT, "%.0f°", fov);
+		return Math.round(fov) + "°";
 	}
 
 	private static String clock(double ticks) {

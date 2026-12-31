@@ -3,15 +3,21 @@ package io.github.wrrfsub.onetake.editor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Set;
 
+import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.resource.CrossFrameResourcePool;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.PostChain;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+
+import io.github.wrrfsub.onetake.project.Look;
 
 /**
  * A copy of what the camera sees, to draw it smaller on a screen. The classes for textures have other names in 26.2
@@ -20,6 +26,7 @@ import net.minecraft.resources.Identifier;
 final class WorldPicture implements AutoCloseable {
 	private static final Identifier ID = Identifier.fromNamespaceAndPath("onetake", "world_picture");
 
+	private final CrossFrameResourcePool buffers = new CrossFrameResourcePool(3);
 	private int width;
 	private int height;
 
@@ -44,6 +51,23 @@ final class WorldPicture implements AutoCloseable {
 		Object texture = call(Minecraft.getInstance().getTextureManager().getTexture(ID), "getTexture");
 		Object encoder = call(call(RenderSystem.class, "getDevice"), "createCommandEncoder");
 		call(encoder, "copyTextureToTexture", call(source, "getColorTexture"), texture, 0, 0, 0, 0, 0, width, height);
+	}
+
+	/** Changes the colours of what the camera sees. */
+	void tint(RenderTarget target, Look look) {
+		if (look == Look.NONE) {
+			return;
+		}
+
+		PostChain chain = Minecraft.getInstance().getShaderManager()
+				.getPostChain(Identifier.fromNamespaceAndPath("onetake", look.id()), Set.of(PostChain.MAIN_TARGET_ID));
+
+		if (chain != null) {
+			FrameGraphBuilder frame = new FrameGraphBuilder();
+			chain.addToFrame(frame, target.width, target.height, PostChain.TargetBundle.of(PostChain.MAIN_TARGET_ID, frame.importExternal("main", target)));
+			frame.execute(buffers);
+			buffers.endFrame();
+		}
 	}
 
 	/** Pictures look better without hard pixels if they are drawn in another size. */
@@ -95,6 +119,8 @@ final class WorldPicture implements AutoCloseable {
 
 	@Override
 	public void close() {
+		buffers.clear();
+
 		if (width != 0) {
 			Minecraft.getInstance().getTextureManager().release(ID);
 			width = 0;

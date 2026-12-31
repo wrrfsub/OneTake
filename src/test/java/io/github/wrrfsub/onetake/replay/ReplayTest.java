@@ -84,6 +84,6 @@ class ReplayTest {
 
 	private static Performance walk() {
 		return new Performance(IntStream.rangeClosed(0, 100).mapToObj(tick -> new Moment(new Vec3(tick * 0.2, 0, 0), -90, -90, 0, 0, 0, 0, false, 0,
-				Pose.STANDING, false, 0, 0)).toList(), List.of(Map.of()), null);
+				Pose.STANDING, false, 0, 0)).toList(), List.of(Map.of()), null, false);
 	}
 }

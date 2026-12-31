@@ -22,7 +22,10 @@ import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.Burst;
 import io.github.wrrfsub.onetake.project.Effects;
+import io.github.wrrfsub.onetake.project.Look;
+import io.github.wrrfsub.onetake.project.Pace;
 import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
@@ -31,6 +34,7 @@ import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.PathInspector;
 import io.github.wrrfsub.onetake.studio.Frame;
+import io.github.wrrfsub.onetake.studio.FrameSink;
 import io.github.wrrfsub.onetake.studio.Shoot;
 import io.github.wrrfsub.onetake.studio.Studio;
 import io.github.wrrfsub.onetake.video.Card;
@@ -50,6 +54,8 @@ public final class Production {
 	private static final int WARM_UP_FRAMES = 60;
 	private static final double NOTICEABLE_SLOWDOWN = 1.3;
 	private static final int BLUR_EXPOSURES = 4;
+	private static final double DRAFT_PIXELS = 640;
+	private static final int DRAFT_FPS = 20;
 	private static final double WALL_DISTANCE = 0.35;
 	private static final double BODY = 0.6;
 	private static final double SHUTTER_SECONDS = 1.0 / 60;
@@ -93,7 +99,7 @@ public final class Production {
 		}
 
 		double start = effects.roles().stream().filter(role -> role.performance().equals(who)).mapToDouble(Role::start).findFirst().orElse(0);
-		return new ShotCamera(shot, library.performance(who).map(Track::new).orElse(null), start, Production::freePart);
+		return new ShotCamera(shot, library.performance(who).stream().findFirst().map(Track::new).orElse(null), start, Production::freePart);
 	}
 
 	/** @return how much of the way between two points a camera can go before it's in a block, from 0 to 1 */
@@ -120,21 +126,67 @@ public final class Production {
 		step = "filming " + shot.name();
 		int exposures = size.motionBlur() ? BLUR_EXPOSURES : 1;
 		Take take = new Take(shot, size, frameCount(shot, size.fps()));
-		Ffmpeg ffmpeg = Ffmpeg.find(library.programs());
-		TakeReview review = new TakeReview(size.width(), size.height(), size.fps(), take.frames(), PICTURES);
-		ShotCamera camera = Game.call(() -> camera(shot));
+		TakeReview review = review(take);
 		Studio.Report report;
 
-		try (VideoWriter writer = new VideoWriter(
-				ffmpeg, library.takeFile(shot.name()), library.log(), size.width(), size.height(), size.fps(), exposures,
-				review)) {
-			report = Game.film(new Shoot(size.width(), size.height(), size.fps() * exposures, shot.showPlayer(), shot.clearWeather(),
-					library.cast(shot), shot.effects().moment(), frames(shot, camera, size.fps(), exposures), writer));
+		try (VideoWriter writer = new VideoWriter(Ffmpeg.find(library.programs()), library.takeFile(shot.name()), library.log(),
+				size.width(), size.height(), size.fps(), exposures, review)) {
+			report = Game.film(shoot(shot, size, exposures, writer));
 			writer.finish();
 		}
 
 		library.save(take);
-		return new Filmed(take, problems(review, report), review.pictures());
+		return new Filmed(take, problems(review, report), pictures(shot, review));
+	}
+
+	/** Films a shot small and with few frames, only to see what is in it. */
+	Filmed draft(Shot shot, VideoSize size) throws Exception {
+		step = "trying " + shot.name();
+		double scale = DRAFT_PIXELS / Math.max(size.width(), size.height());
+		VideoSize small = new VideoSize((int) (size.width() * scale / 2) * 2, (int) (size.height() * scale / 2) * 2, DRAFT_FPS, false);
+		Take take = new Take(shot, small, frameCount(shot, DRAFT_FPS));
+		TakeReview review = review(take);
+		Studio.Report report = Game.film(shoot(shot, small, 1, image -> {
+			try (image) {
+				review.add(image.getPixelBytes());
+			}
+		}));
+		return new Filmed(take, problems(review, report), pictures(shot, review));
+	}
+
+	private static TakeReview review(Take take) {
+		return new TakeReview(take.size().width(), take.size().height(), take.size().fps(), take.frames(), PICTURES,
+				take.shot().effects().bursts().stream().map(Burst::at).toList());
+	}
+
+	private Shoot shoot(Shot shot, VideoSize size, int exposures, FrameSink sink) throws Exception {
+		ShotCamera camera = Game.call(() -> camera(shot));
+		return new Shoot(size.width(), size.height(), size.fps() * exposures, shot.showPlayer(), shot.weather(),
+				library.cast(shot), shot.effects().bursts(), shot.effects().moment(), frames(shot, camera, size.fps(), exposures), sink);
+	}
+
+	/** The pictures of a take as they will be in the video, with their look and titles. */
+	private List<BufferedImage> pictures(Shot shot, TakeReview review) throws Exception {
+		List<BufferedImage> pictures = review.pictures();
+		Look look = shot.effects().look();
+
+		for (int i = 0; i < pictures.size(); i++) {
+			BufferedImage picture = pictures.get(i);
+			double second = shot.seconds() * i / Math.max(1, pictures.size() - 1);
+
+			for (int y = 0; look != Look.NONE && y < picture.getHeight(); y++) {
+				for (int x = 0; x < picture.getWidth(); x++) {
+					picture.setRGB(x, y, look.apply(picture.getRGB(x, y)));
+				}
+			}
+
+			if (shot.effects().text().style().opacityAt(second, shot.seconds()) > 0.5) {
+				Optional<BufferedImage> card = card(shot, picture.getWidth(), picture.getHeight());
+				card.ifPresent(drawn -> picture.createGraphics().drawImage(drawn, 0, 0, null));
+			}
+		}
+
+		return pictures;
 	}
 
 	/** Films everything that isn't filmed yet or has changed, and cuts it. */
@@ -152,7 +204,8 @@ public final class Production {
 		for (int i = 0; i < shots.size(); i++) {
 			Shot shot = shots.get(i);
 			clips.add(new Clip(library.takeFile(shot.name()), shot.seconds(), project.fadeInOf(i), project.fadeOutOf(i),
-					card(shot, project.size().width(), project.size().height())));
+					card(shot, project.size().width(), project.size().height()),
+					shot.effects().text().style(), shot.effects().look(), shot.effects().sound()));
 		}
 
 		Optional<Montage.Soundtrack> music = project.music() == null ? Optional.empty() : Optional.of(new Montage.Soundtrack(
@@ -185,13 +238,13 @@ public final class Production {
 
 	/** The logo and the titles of a shot. This reads files and can take a moment. */
 	public Optional<BufferedImage> card(Shot shot, int width, int height) throws IOException, InterruptedException {
-		if (shot.picture() == null && !shot.effects().hasText()) {
+		if (shot.picture() == null && shot.effects().text().isEmpty()) {
 			return Optional.empty();
 		}
 
 		Optional<BufferedImage> logo = shot.picture() == null ? Optional.empty()
 				: Optional.of(Ffmpeg.find(library.programs()).picture(media(shot.picture())));
-		return Optional.of(Card.draw(logo, shot.effects().title(), shot.effects().subtitle(), width, height));
+		return Optional.of(Card.draw(logo, shot.effects().text(), width, height));
 	}
 
 	/** One frame more than the shot is long, because cuts between frames can need it. */
@@ -201,16 +254,17 @@ public final class Production {
 
 	/** @param exposures how many pictures are taken for each frame, one shortly after the other */
 	private static List<Frame> frames(Shot shot, ShotCamera camera, int fps, int exposures) {
-		double speed = shot.effects().speed();
+		Pace pace = shot.effects().pace();
+		double seconds = shot.seconds();
 		double gap = Math.min(SHUTTER_SECONDS, 1.0 / fps) / exposures;
-		Frame warmUp = new Frame(camera.poseAt(0), shot.timeOfDayAt(0), 0, 1.0 / fps, false);
+		Frame warmUp = new Frame(camera.poseAt(0), shot.timeOfDayAt(0), 0, 0, 1.0 / fps, false);
 		List<Frame> frames = new ArrayList<>(Collections.nCopies(WARM_UP_FRAMES, warmUp));
 
 		for (int i = 0; i < frameCount(shot, fps) * exposures; i++) {
 			int exposure = i % exposures;
 			double second = (double) (i / exposures) / fps + exposure * gap;
 			double step = exposure > 0 ? gap : 1.0 / fps - (exposures - 1) * gap;
-			frames.add(new Frame(camera.poseAt(second), shot.timeOfDayAt(second), second * speed, step * speed, true));
+			frames.add(new Frame(camera.poseAt(second), shot.timeOfDayAt(second), second, pace.worldSecond(second, seconds), step * pace.at(second, seconds), true));
 		}
 
 		return frames;

@@ -16,10 +16,13 @@ public final class TakeReview {
 	private static final double DARK = 8;
 	private static final double JUMP_FACTOR = 4;
 	private static final double JUMP_MARGIN = 3;
+	private static final double FLASH_MARGIN = 0.1;
+	private static final double FLASH_SECONDS = 1.5;
 
 	private final int width;
 	private final int height;
 	private final int fps;
+	private final List<Double> flashes;
 	private final Set<Integer> pictureFrames = new TreeSet<>();
 	private final List<BufferedImage> pictures = new ArrayList<>();
 	private final List<Double> changes = new ArrayList<>();
@@ -27,7 +30,9 @@ public final class TakeReview {
 	private double[] previous;
 	private int frame;
 
-	public TakeReview(int width, int height, int fps, int frames, int pictures) {
+	/** @param flashes when something is meant to change the picture suddenly, in seconds */
+	public TakeReview(int width, int height, int fps, int frames, int pictures, List<Double> flashes) {
+		this.flashes = flashes;
 		this.width = width;
 		this.height = height;
 		this.fps = fps;
@@ -38,7 +43,7 @@ public final class TakeReview {
 	}
 
 	/** @param pixels RGBA, read without moving the position of the buffer */
-	void add(ByteBuffer pixels) {
+	public void add(ByteBuffer pixels) {
 		double[] brightness = brightness(pixels);
 
 		if (Arrays.stream(brightness).average().orElseThrow() < DARK) {
@@ -87,12 +92,16 @@ public final class TakeReview {
 		List<Integer> jumps = new ArrayList<>();
 
 		for (int i = 0; i < changes.size(); i++) {
-			if (changes.get(i) > median * JUMP_FACTOR + JUMP_MARGIN) {
+			if (changes.get(i) > median * JUMP_FACTOR + JUMP_MARGIN && !isFlash((i + 1.0) / fps)) {
 				jumps.add(i + 1);
 			}
 		}
 
 		return jumps;
+	}
+
+	private boolean isFlash(double second) {
+		return flashes.stream().anyMatch(flash -> second >= flash - FLASH_MARGIN && second < flash + FLASH_SECONDS);
 	}
 
 	private String times(List<Integer> frames) {

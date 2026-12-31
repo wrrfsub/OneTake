@@ -41,7 +41,8 @@ class ToolsTest {
 
 	@ParameterizedTest
 	@ValueSource(classes = {SceneInfoTool.Input.class, GoToTool.Input.class, LookTool.Input.class, FilmTool.Input.class,
-			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class, ActTool.Input.class})
+			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class, ActTool.Input.class,
+			ReplayTool.Input.class, ComposeTool.Input.class})
 	void schemasDescribeTheirInput(Class<?> input) {
 		Set<String> fields = Arrays.stream(input.getRecordComponents())
 				.map(component -> snakeCase(component.getName()))
@@ -73,6 +74,11 @@ class ToolsTest {
 			"film | {'name': 'x', 'seconds': 5, 'world_speed': 9, 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | world_speed has to be a number from 0 to 8",
 			"film | {'name': 'x', 'seconds': 5, 'cast': [{'act': 'bob'}], 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | no act called bob",
 			"act | {'name': 'x', 'path': []} | path needs 1 to 40",
+			"act | {'name': 'x', 'path': [[0, 1, 2]], 'count': 500} | count has to be a number from 1 to 40",
+			"film | {'name': 'x', 'seconds': 5, 'effects': [{'kind': 'firework', 'at': 9}], 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | Effect 1 at has to be a number from 0 to 5",
+			"film | {'name': 'x', 'seconds': 5, 'text_color': 'red', 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 9]}]} | text_color has to look like",
+			"compose | {'name': 'x', 'parts': [{'part': 'solo', 'bars': 4}]} | Part 1 part has to be one of",
+			"compose | {'name': 'x', 'parts': [{'part': 'drop', 'bars': 32}, {'part': 'drop', 'bars': 32}, {'part': 'drop', 'bars': 32}, {'part': 'drop', 'bars': 32}]} | Use fewer bars",
 			"look | {'views': [{'position': [0, 1], 'target': [0, 1, 2]}]} | View 1 position has to be [x, y, z]",
 			"make_video | {'name': 'x'} | no shots on the timeline",
 			"listen | {'music': 'missing.mp3'} | no file called missing.mp3",
@@ -87,7 +93,7 @@ class ToolsTest {
 
 	@Test
 	void namesAreUnique() {
-		assertEquals(11, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(12, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {

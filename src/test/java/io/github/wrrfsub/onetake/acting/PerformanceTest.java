@@ -44,8 +44,8 @@ class PerformanceTest {
 	@Test
 	void walksOverTheGroundToEveryPlace() {
 		List<Vec3> path = List.of(new Vec3(0, 64, 0), new Vec3(10, 64, 0), new Vec3(10, 64, 10));
-		Performance walk = Walk.along(path, Walk.Gait.WALK, false, 1,
-				place -> new Vec3(place.x, place.x > 5 ? 65 : 64, place.z), Map.of(), null);
+		Performance walk = script(path, Script.Gait.WALK, Script.Deed.NONE, null)
+				.perform(place -> new Vec3(place.x, place.x > 5 ? 65 : 64, place.z), Map.of(), null, false);
 
 		assertEquals(20 / 4.317 + 1, walk.seconds(), 0.3);
 		assertEquals(0, walk.moments().getLast().position().distanceTo(new Vec3(10, 65, 10)), 0.01);
@@ -59,6 +59,31 @@ class PerformanceTest {
 	}
 
 	@Test
+	void fliesThroughEveryPlace() {
+		List<Vec3> path = List.of(new Vec3(0, 100, 0), new Vec3(60, 110, 0), new Vec3(60, 90, 60));
+		Performance flight = script(path, Script.Gait.GLIDE, Script.Deed.NONE, null).perform(place -> Vec3.ZERO, Map.of(), Skin.builtIn("bird"), true);
+
+		for (Vec3 place : path) {
+			assertTrue(flight.moments().stream().anyMatch(moment -> moment.position().distanceTo(place) < 3.5), "it misses " + place);
+		}
+
+		assertTrue(flight.seconds() < 12, "it circles around for " + flight.seconds() + " s");
+		assertTrue(flight.moments().stream().allMatch(Moment::gliding));
+	}
+
+	@Test
+	void fightersLookAtEachOther() {
+		Performance fight = script(List.of(new Vec3(0, 64, 0)), Script.Gait.WALK, Script.Deed.FIGHT, new Vec3(3, 65.6, 0)).perform(place -> place, Map.of(), null, false);
+
+		assertTrue(fight.moments().stream().anyMatch(moment -> moment.swing() > 0.5));
+		assertTrue(fight.moments().stream().allMatch(moment -> Math.abs(moment.yaw() + 90) < 25 && moment.position().distanceTo(new Vec3(0, 64, 0)) < 1.7));
+	}
+
+	private static Script script(List<Vec3> path, Script.Gait gait, Script.Deed deed, Vec3 lookAt) {
+		return new Script(path, gait, deed, lookAt, 0, 1, false, 0);
+	}
+
+	@Test
 	void survivesSaving() {
 		Performance performance = performance(moment(1, 20), moment(2, 30));
 
@@ -67,7 +92,7 @@ class PerformanceTest {
 	}
 
 	private static Performance performance(Moment... moments) {
-		return new Performance(List.of(moments), List.of(Map.of()), null);
+		return new Performance(List.of(moments), List.of(Map.of()), null, false);
 	}
 
 	private static Moment moment(double x, float yaw) {

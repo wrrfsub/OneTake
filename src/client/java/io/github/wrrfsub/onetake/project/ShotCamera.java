@@ -138,6 +138,6 @@ public final class ShotCamera {
 	}
 
 	private double onTrack(double second) {
-		return start + second * shot.effects().speed();
+		return start + shot.effects().pace().worldSecond(second, shot.seconds());
 	}
 }

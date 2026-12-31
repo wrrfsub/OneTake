@@ -17,11 +17,11 @@ import io.github.wrrfsub.onetake.camera.Keyframe;
  * @param keys in order, at least one
  * @param time time of day in ticks, or null to keep the time of the world
  * @param timeEnd time of day at the end, or null if it stays the same
+ * @param weather null in files from before it could be chosen, like {@code effects}
  * @param picture file in the media folder that is shown over the shot, or null
- * @param effects null in files from before there were effects
  */
 public record Shot(String name, double seconds, List<Key> keys, Easing easing, Double time, Double timeEnd,
-		boolean clearWeather, boolean showPlayer, String picture, Effects effects) {
+		Weather weather, boolean showPlayer, String picture, Effects effects) {
 	public static final double MIN_SECONDS = 0.5;
 	public static final double MAX_SECONDS = 60;
 	public static final int MAX_KEYS = 20;
@@ -30,6 +30,7 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 	public Shot {
 		keys = List.copyOf(keys);
 		effects = effects == null ? Effects.NONE : effects;
+		weather = weather == null ? Weather.CLEAR : weather;
 
 		if (keys.isEmpty() || easing == null || seconds < MIN_SECONDS || seconds > MAX_SECONDS) {
 			throw new IllegalArgumentException("Impossible shot " + name);
@@ -77,19 +78,19 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 	}
 
 	public Shot named(String name) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	/** Makes the shot longer or shorter. The keyframes move along. */
 	public Shot lasting(double seconds) {
 		double length = Mth.clamp(seconds, Math.max(MIN_SECONDS, keys.size() * MIN_KEY_DISTANCE), MAX_SECONDS);
 		List<Key> moved = keys.stream().map(key -> new Key(Math.min(length, key.at() * length / this.seconds), key.view())).toList();
-		return new Shot(name, length, moved, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, length, moved, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	/** Adds time at the end, where the camera stays at the last keyframe. */
 	public Shot extended(double seconds) {
-		return new Shot(name, Math.min(MAX_SECONDS, this.seconds + seconds), keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, Math.min(MAX_SECONDS, this.seconds + seconds), keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	/**
@@ -111,13 +112,13 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 
 		return List.of(
 				new Shot(name, second, before, easing.startsSoftly() ? Easing.IN : Easing.NONE, time, timeEnd == null ? null : timeAtCut,
-						clearWeather, showPlayer, picture, effects),
+						weather, showPlayer, picture, effects.before(second, seconds)),
 				new Shot(nameOfSecond, seconds - second, after, easing.stopsSoftly() ? Easing.OUT : Easing.NONE, timeAtCut, timeEnd,
-						clearWeather, showPlayer, picture, effects.after(second)));
+						weather, showPlayer, picture, effects.after(second, seconds)));
 	}
 
 	public Shot withKeys(List<Key> keys) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	/** Adds a keyframe, or replaces the one that is already there. */
@@ -151,26 +152,26 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 	}
 
 	public Shot withEasing(Easing easing) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	public Shot withTime(Double time, Double timeEnd) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
-	public Shot withClearWeather(boolean clearWeather) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+	public Shot withWeather(Weather weather) {
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	public Shot withShowPlayer(boolean showPlayer) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	public Shot withPicture(String picture) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
 	public Shot withEffects(Effects effects) {
-		return new Shot(name, seconds, keys, easing, time, timeEnd, clearWeather, showPlayer, picture, effects);
+		return new Shot(name, seconds, keys, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 }

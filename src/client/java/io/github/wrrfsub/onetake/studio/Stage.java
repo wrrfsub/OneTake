@@ -17,6 +17,8 @@ final class Stage implements AutoCloseable {
 	private final boolean vsync;
 	private final Atmosphere atmosphere;
 	private final Cast cast;
+	private final Bursts bursts;
+	private final Particles particles;
 	private final ReplayWorld replay;
 	private final double replaySecond;
 
@@ -38,6 +40,8 @@ final class Stage implements AutoCloseable {
 		this.vsync = minecraft.options.enableVsync().get();
 		this.atmosphere = new Atmosphere(level);
 		this.cast = new Cast(level);
+		this.bursts = new Bursts(level);
+		this.particles = new Particles();
 
 		minecraft.options.pauseOnLostFocus = false;
 		minecraft.options.enableVsync().set(false);
@@ -46,27 +50,34 @@ final class Stage implements AutoCloseable {
 			minecraft.gui.setScreen(null);
 		}
 
+		minecraft.particleEngine.clearParticles();
 		FlawlessFrames.set(true);
 	}
 
 	void prepare(Frame frame) {
-		atmosphere.set(shoot.clearWeather(), frame.timeOfDay());
+		atmosphere.set(shoot.weather(), frame.timeOfDay());
 	}
 
 	/** Has to be called after the world has moved on for this frame. */
 	void placeCast(Frame frame) {
 		cast.show(shoot.cast(), frame.worldSecond());
+
+		if (frame.captured()) {
+			bursts.show(shoot.bursts(), frame.second());
+		}
 	}
 
 	@Override
 	public void close() {
 		FlawlessFrames.set(false);
+		particles.close();
 		minecraft.options.pauseOnLostFocus = pauseOnLostFocus;
 		minecraft.options.enableVsync().set(vsync);
 
 		if (minecraft.level == level) {
 			atmosphere.close();
 			cast.close();
+			bursts.close();
 
 			if (paused) {
 				minecraft.pauseGame(false);

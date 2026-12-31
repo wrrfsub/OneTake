@@ -39,7 +39,7 @@ class TakeReviewTest {
 	}
 
 	private static TakeReview review(IntUnaryOperator brightness) {
-		TakeReview review = new TakeReview(WIDTH, HEIGHT, 60, 60, 3);
+		TakeReview review = new TakeReview(WIDTH, HEIGHT, 60, 60, 3, List.of());
 
 		for (int frame = 0; frame < 60; frame++) {
 			byte[] pixels = new byte[WIDTH * HEIGHT * 4];

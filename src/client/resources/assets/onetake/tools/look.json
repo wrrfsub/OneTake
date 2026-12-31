@@ -54,9 +54,15 @@
 				"maximum": 24000,
 				"description": "Time of day for the picture in ticks: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Default: the time in the world, which keeps running."
 			},
-			"clear_weather": {
-				"type": "boolean",
-				"description": "Hide rain and thunder. Default true."
+			"weather": {
+				"type": "string",
+				"enum": [
+					"world",
+					"clear",
+					"rain",
+					"thunder"
+				],
+				"description": "The weather in the picture. Rain and thunder also make the sky dark, and rain needs a place where it can rain. world keeps the real one. Default clear."
 			},
 			"show_player": {
 				"type": "boolean",

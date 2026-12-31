@@ -56,7 +56,7 @@ final class ReplayBar extends AbstractWidget {
 
 			if (shot.effects().moment() != null) {
 				int start = x(shot.effects().moment(), info);
-				int end = Math.max(start + 3, x(shot.effects().moment() + shot.seconds() * shot.effects().speed(), info));
+				int end = Math.max(start + 3, x(shot.effects().moment() + shot.effects().pace().worldSecond(shot.seconds(), shot.seconds()), info));
 				Paint.rounded(graphics, start, bottom - 9, Math.min(end, right()) - start, 7, 3, i == editor.selectedShot() ? Theme.MUTED : Theme.SHOT_SELECTED);
 			}
 		}

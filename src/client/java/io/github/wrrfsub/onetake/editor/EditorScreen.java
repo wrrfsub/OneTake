@@ -32,7 +32,10 @@ import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.Permission;
+import io.github.wrrfsub.onetake.sound.Song;
 import io.github.wrrfsub.onetake.studio.Atmosphere;
+import io.github.wrrfsub.onetake.studio.Bursts;
+import io.github.wrrfsub.onetake.studio.Particles;
 import io.github.wrrfsub.onetake.studio.Studio;
 
 /** The editor: the live picture in the middle, the timeline below, settings on the left and the AI on the right. */
@@ -63,6 +66,8 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	private ClientLevel level;
 	private Atmosphere atmosphere;
 	private Cast cast;
+	private Bursts bursts;
+	private Particles particles;
 	private final Set<KeyMapping> held = new HashSet<>();
 	private final Viewport viewport;
 	private final Timeline timeline;
@@ -165,6 +170,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		this.level = level;
 		atmosphere = new Atmosphere(level);
 		cast = new Cast(level);
+		bursts = new Bursts(level);
 	}
 
 	private Button button(Icon icon, String name, Runnable action, String shortcut) {
@@ -176,12 +182,14 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	public void added() {
 		super.added();
 		Studio.get().setMonitor(this);
+		particles = new Particles();
 	}
 
 	@Override
 	public void removed() {
 		stopLooking();
 		Studio.get().setMonitor(null);
+		particles.close();
 		editor.close();
 		picture.close();
 		card.close();
@@ -189,6 +197,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		if (minecraft.level == level) {
 			atmosphere.close();
 			cast.close();
+			bursts.close();
 		}
 
 		minecraft.resizeGui();
@@ -292,7 +301,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 		}
 
 		fly(seconds);
-		editor.now().ifPresent(now -> atmosphere.set(now.shot().clearWeather(), now.shot().timeOfDayAt(now.second())));
+		editor.now().ifPresent(now -> atmosphere.set(now.shot().weather(), now.shot().timeOfDayAt(now.second())));
 
 		if (Permission.filmingProblem(minecraft).isPresent()) {
 			onClose();
@@ -302,6 +311,10 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	@Override
 	public void placeCast() {
 		editor.place(cast);
+
+		if (editor.isPlaying()) {
+			editor.now().ifPresent(now -> bursts.show(now.shot().effects().bursts(), now.second()));
+		}
 	}
 
 	@Override
@@ -327,6 +340,10 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 	@Override
 	public void show(RenderTarget target) {
+		if (!Studio.get().isFilming()) {
+			editor.now().ifPresent(now -> picture.tint(target, now.shot().effects().look()));
+		}
+
 		picture.copy(target);
 	}
 
@@ -514,7 +531,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	}
 
 	private String length(String performance) {
-		return editor.library().performance(performance).map(found -> String.format(Locale.ROOT, "%.0fs", found.seconds())).orElse("");
+		return editor.library().performance(performance).stream().findFirst().map(found -> String.format(Locale.ROOT, "%.0fs", found.seconds())).orElse("");
 	}
 
 	private void recordPlayer() {
@@ -530,6 +547,12 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 		for (String song : songs) {
 			menu.choice(Component.literal(song), "", song.equals(current), () -> editor.useMusic(song));
+		}
+
+		menu.divider().heading(text("write_music"));
+
+		for (Song.Mood mood : Song.Mood.values()) {
+			menu.action(Icon.SPARKLES, text("mood." + mood.name().toLowerCase(Locale.ROOT)), "", () -> editor.writeMusic(mood));
 		}
 
 		menu.divider().action(Icon.FOLDER, text("add_music"), "", () -> open(editor.library().media()));

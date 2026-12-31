@@ -4,10 +4,12 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.google.gson.JsonElement;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -40,21 +42,24 @@ public final class Recorder {
 	}
 
 	public Performance finish() {
-		return new Performance(moments, outfits, null).trimmed();
+		return new Performance(moments, outfits, null, false).trimmed();
 	}
 
 	/** With the time in which nothing happens. */
 	public Performance untrimmed() {
-		return new Performance(moments, outfits, null);
+		return new Performance(moments, outfits, null, false);
 	}
 
 	/** What the player wears and holds right now. */
 	public static Map<EquipmentSlot, JsonElement> outfitOf(LocalPlayer player) {
 		Map<EquipmentSlot, JsonElement> outfit = new EnumMap<>(EquipmentSlot.class);
-		wornBy(player).forEach((slot, stack) ->
-				ItemStack.CODEC.encodeStart(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), stack)
-						.ifSuccess(json -> outfit.put(slot, json)));
+		wornBy(player).forEach((slot, stack) -> pack(stack, player.registryAccess()).ifPresent(json -> outfit.put(slot, json)));
 		return outfit;
+	}
+
+	/** Writes an item as it's saved in performances. */
+	public static Optional<JsonElement> pack(ItemStack stack, HolderLookup.Provider registries) {
+		return ItemStack.CODEC.encodeStart(registries.createSerializationContext(JsonOps.INSTANCE), stack).result();
 	}
 
 	private static Map<EquipmentSlot, ItemStack> wornBy(LocalPlayer player) {

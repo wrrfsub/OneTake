@@ -66,6 +66,6 @@ class ShotCameraTest {
 	}
 
 	private static Shot shot(Follow follow, Key... keys) {
-		return new Shot("a", 20, List.of(keys), Easing.NONE, null, null, true, false, null, Effects.NONE.withFollow(follow));
+		return new Shot("a", 20, List.of(keys), Easing.NONE, null, null, Weather.CLEAR, false, null, Effects.NONE.withFollow(follow));
 	}
 }

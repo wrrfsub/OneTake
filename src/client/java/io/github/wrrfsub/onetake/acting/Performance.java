@@ -11,9 +11,10 @@ import net.minecraft.world.entity.EquipmentSlot;
  *
  * @param moments one for each tick, at least one
  * @param outfits what they wear and hold, as the game writes items to JSON
- * @param skin a name that stands for one of the skins the game comes with, or null for the skin of the player
+ * @param skin or null for the skin of the player
+ * @param vanishes whether they are gone after the end
  */
-public record Performance(List<Moment> moments, List<Map<EquipmentSlot, JsonElement>> outfits, String skin) {
+public record Performance(List<Moment> moments, List<Map<EquipmentSlot, JsonElement>> outfits, Skin skin, boolean vanishes) {
 	public static final int TICKS_PER_SECOND = 20;
 	public static final int MAX_TICKS = 5 * 60 * TICKS_PER_SECOND;
 
@@ -54,6 +55,6 @@ public record Performance(List<Moment> moments, List<Map<EquipmentSlot, JsonElem
 		}
 
 		int margin = TICKS_PER_SECOND / 4;
-		return new Performance(moments.subList(Math.max(0, start - margin), Math.min(moments.size(), end + margin + 1)), outfits, skin);
+		return new Performance(moments.subList(Math.max(0, start - margin), Math.min(moments.size(), end + margin + 1)), outfits, skin, vanishes);
 	}
 }

@@ -22,6 +22,7 @@ import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.project.Key;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.project.Weather;
 
 class LibraryTest {
 	@TempDir
@@ -55,7 +56,7 @@ class LibraryTest {
 
 	private static Shot shot(String name) {
 		Keyframe view = new Keyframe(new Vec3(0.1, 70, 0), new Vec3(5, 65, 3.3), 60);
-		return new Shot(name, 4, List.of(new Key(0, view)), Easing.NONE, 6000.0, null, true, false, null, null);
+		return new Shot(name, 4, List.of(new Key(0, view)), Easing.NONE, 6000.0, null, Weather.CLEAR, false, null, null);
 	}
 
 	@ParameterizedTest

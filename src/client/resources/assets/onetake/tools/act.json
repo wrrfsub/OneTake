@@ -1,7 +1,7 @@
 {
 	"name": "act",
-	"title": "Let a player walk",
-	"description": "Makes an act: a player who walks, runs or sneaks from place to place. Put acts into the cast of shots to bring the world to life, from as many angles as you like. Nobody has to play it. The same name replaces the act.",
+	"title": "Direct players",
+	"description": "Makes an act: one player or a crowd that walks, runs, flies, fights, dances or just stands there. Put acts into the cast of shots to bring the world to life, from as many angles as you like. Nobody has to play it. The same name replaces the act.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
@@ -22,31 +22,112 @@
 					"minItems": 3,
 					"maxItems": 3
 				},
-				"description": "Places for the feet as [x, y, z]. They go straight from one to the next, climb single blocks and stay on the ground, but don't walk around walls. One place means standing there."
+				"description": "Places for the feet as [x, y, z]. They go straight from one to the next, climb single blocks and stay on the ground, but don't walk around walls. One place means staying there. With glide and swim they go through the air or the water instead."
 			},
 			"gait": {
 				"type": "string",
 				"enum": [
 					"walk",
 					"sprint",
-					"sneak"
+					"sneak",
+					"swim",
+					"glide"
 				],
-				"description": "walk is 4.3 blocks per second, sprint 5.6, sneak 1.3. Default walk."
+				"description": "walk is 4.3 blocks per second, sprint 5.6, sneak 1.3, swim 3.4. glide flies with an elytra, 20 blocks per second, so give it a long way and wide curves. Default walk."
 			},
-			"fight": {
+			"jump": {
 				"type": "boolean",
-				"description": "Swing what they hold again and again. Default false."
+				"description": "Jump all the time while they go, like players who are in a hurry. Best with sprint. Default false."
+			},
+			"action": {
+				"type": "string",
+				"enum": [
+					"none",
+					"fight",
+					"mine",
+					"dance",
+					"cheer",
+					"wave"
+				],
+				"description": "What they do where they stay. fight swings the weapon, moves from side to side and also works on the way. For a duel, make two acts 3 blocks apart that look_at each other. cheer jumps with joy. Default none."
+			},
+			"look_at": {
+				"type": "array",
+				"items": {
+					"type": "number"
+				},
+				"minItems": 3,
+				"maxItems": 3,
+				"description": "A point they look at, as [x, y, z]. The head of a player is 1.6 above the feet. Default: where they go."
+			},
+			"delay": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 60,
+				"description": "Seconds to stand still before they start. Default 0."
 			},
 			"stay": {
 				"type": "number",
 				"minimum": 0,
 				"maximum": 60,
-				"description": "Seconds to stand still at the end. Default 1."
+				"description": "Seconds at the end in which they stay and do their action. Default 1, so give more for dancing or fighting."
+			},
+			"vanish": {
+				"type": "boolean",
+				"description": "They are gone after the end, like through a portal. Put a magic or smoke effect at the same time and place into the shot. Default false."
+			},
+			"count": {
+				"type": "integer",
+				"minimum": 1,
+				"maximum": 40,
+				"description": "How many people do this together. They spread out, look different and don't move at the same time. Default 1."
+			},
+			"spread": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 24,
+				"description": "How far a crowd spreads around the path, in blocks. Default: close together."
 			},
 			"skin": {
 				"type": "string",
 				"maxLength": 40,
 				"description": "Leave it out for the player's own skin. Any word gives one of the skins the game comes with, always the same for the same word."
+			},
+			"player_skin": {
+				"type": "string",
+				"maxLength": 16,
+				"description": "Name of a real Minecraft player whose skin they wear, instead of skin. Only use names the player tells you."
+			},
+			"outfit": {
+				"type": "object",
+				"properties": {
+					"main_hand": {
+						"type": "string",
+						"description": "Item in the hand, like diamond_sword."
+					},
+					"off_hand": {
+						"type": "string",
+						"description": "Item in the other hand, like shield or torch."
+					},
+					"head": {
+						"type": "string",
+						"description": "Like netherite_helmet."
+					},
+					"chest": {
+						"type": "string",
+						"description": "Like iron_chestplate or elytra."
+					},
+					"legs": {
+						"type": "string",
+						"description": "Like diamond_leggings."
+					},
+					"feet": {
+						"type": "string",
+						"description": "Like golden_boots."
+					}
+				},
+				"additionalProperties": false,
+				"description": "What they wear and hold, written like in the give command, so netherite_sword[enchantment_glint_override=true] works too. Default: what the player has on. An empty object means nothing."
 			}
 		},
 		"required": [
@@ -58,6 +139,6 @@
 	"annotations": {
 		"readOnlyHint": false,
 		"destructiveHint": false,
-		"openWorldHint": false
+		"openWorldHint": true
 	}
 }

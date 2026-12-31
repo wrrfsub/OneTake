@@ -2,6 +2,7 @@ package io.github.wrrfsub.onetake.video;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -89,7 +90,12 @@ public final class Ffmpeg {
 	}
 
 	void run(List<String> arguments) throws IOException, InterruptedException {
-		run(program, arguments);
+		run(program, arguments, null);
+	}
+
+	/** @param folder where files are that arguments only call by their name */
+	void run(List<String> arguments, Path folder) throws IOException, InterruptedException {
+		run(program, arguments, folder.toFile());
 	}
 
 	/** Starts to decode the sound of a file to 16 bit stereo samples. */
@@ -135,8 +141,8 @@ public final class Ffmpeg {
 		return String.join("\n", lines.subList(Math.max(0, lines.size() - ERROR_LINES), lines.size()));
 	}
 
-	private static void run(String program, List<String> arguments) throws IOException, InterruptedException {
-		Process process = new ProcessBuilder(command(program, arguments)).redirectErrorStream(true).start();
+	private static void run(String program, List<String> arguments, File folder) throws IOException, InterruptedException {
+		Process process = new ProcessBuilder(command(program, arguments)).directory(folder).redirectErrorStream(true).start();
 
 		try (InputStream output = process.getInputStream()) {
 			process.getOutputStream().close();
@@ -169,7 +175,7 @@ public final class Ffmpeg {
 
 	private static boolean succeeds(String program, List<String> arguments) {
 		try {
-			run(program, arguments);
+			run(program, arguments, null);
 			return true;
 		} catch (IOException e) {
 			return false;
