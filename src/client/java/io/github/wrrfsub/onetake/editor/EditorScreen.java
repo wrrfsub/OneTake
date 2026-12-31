@@ -188,6 +188,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 	@Override
 	public void removed() {
 		stopLooking();
+		setFocused(null);
 		Studio.get().setMonitor(null);
 		particles.close();
 		editor.close();
@@ -603,7 +604,7 @@ public final class EditorScreen extends Screen implements Studio.Monitor {
 
 	private void openHelp() {
 		Menu menu = new Menu().at(help.getX(), help.getBottom() + 6).heading(text("shortcuts"));
-		String[][] keys = {{"fly", "WASD"}, {"look", "Right mouse"}, {"fly_up", "Space / Shift"}, {"faster", "Scroll"}, {"lean", "Q / E"}, {"keyframe", "K"},
+		String[][] keys = {{"fly", "WASD"}, {"look_around", "Right mouse"}, {"fly_up", "Space / Shift"}, {"faster", "Scroll"}, {"lean", "Q / E"}, {"keyframe", "K"},
 				{"new_shot", "N"}, {"play", "Space"}, {"split", "X"}, {"duplicate", "Ctrl+D"}, {"delete", "Del"}, {"frame_by_frame", "Left / Right"},
 				{"jump_keyframes", "Up / Down"}, {"loop", "L"}, {"guides", "G"}, {"full_picture", "F"}, {"toggle_chat", "C"}, {"write", "Enter"}};
 

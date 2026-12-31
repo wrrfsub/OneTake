@@ -19,6 +19,7 @@ import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.Sound;
+import io.github.wrrfsub.onetake.project.Text;
 import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.project.Weather;
@@ -51,7 +52,7 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 		}
 
 		change(workspace.project(), input);
-		workspace.change(project -> change(project, input));
+		Game.change(workspace, project -> change(project, input));
 		return ToolResult.text(describe(workspace.project()));
 	}
 
@@ -153,7 +154,8 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 
 		if (!effects.text().isEmpty()) {
 			text.append(effects.text().title() == null ? "" : ", title \"" + effects.text().title() + '"')
-					.append(effects.text().subtitle() == null ? "" : ", subtitle \"" + effects.text().subtitle() + '"').append(", text_style ").append(lower(effects.text().style()));
+					.append(effects.text().subtitle() == null ? "" : ", subtitle \"" + effects.text().subtitle() + '"').append(", text_style ").append(lower(effects.text().style()))
+					.append(effects.text().place() == Text.Place.AUTO ? "" : ", text_place " + lower(effects.text().place()));
 			text.append(effects.text().color() == null ? "" : String.format(Locale.ROOT, ", text_color #%06X", effects.text().color()));
 		}
 

@@ -140,7 +140,7 @@ class WorkspaceTest {
 
 	@Test
 	void theSecondPartOfASplitShotContinuesTheFirst() {
-		Effects effects = new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.FLASH, Sound.BOOM, new Text("Title", null, null, null),
+		Effects effects = new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.FLASH, Sound.BOOM, new Text("Title", null, null, null, null),
 				List.of(new Role("walk", 2)), List.of(firework(1), firework(5)), 10.0, null);
 		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, key(0).view(), "b");
 

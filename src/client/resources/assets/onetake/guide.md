@@ -63,7 +63,7 @@ Positions are for somebody who walks north to a gate at [0, 64, 0]; move them to
 ## Text, cuts and sound
 - caption for shorts, pixel for the title of a trailer, clean for calm films. One to four words in simple language. A name or an address goes into the subtitle.
 - Never write things you don't know, like numbers of players or an address nobody gave you.
-- Text in at most every second shot. The picture behind it is calm.
+- Text in at most every second shot. It never covers the face or the thing the shot is about: choose text_place for that, top is good for the hook of a short.
 - Cut hard. flash at the drop and one or two more, black only between chapters.
 - riser into the drop, boom at the drop or the title, whoosh on two or three fast cuts. More sounds make it cheap.
 - A speed ramp from 2 to 0.3 lets a jump or a hit land in slow motion. Use it once or twice.

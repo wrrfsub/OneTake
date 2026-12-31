@@ -33,7 +33,10 @@ public final class Card {
 	private static final float SUBTITLE_SPACING = 0.12F;
 	private static final double LETTER_HEIGHT = 0.73;
 	private static final double LINE_HEIGHT = 1.05;
-	private static final double CAPTION_PLACE = 0.72;
+	private static final double PIXEL_GROWTH = 1.8;
+	private static final double TOP = 0.2;
+	private static final double MIDDLE = 0.5;
+	private static final double BOTTOM = 0.72;
 	private static final double SMALLEST = 0.7;
 	private static final int MAX_LINES = 3;
 	private static final int SHADOW_STEPS = 9;
@@ -75,16 +78,26 @@ public final class Card {
 	private void draw(Optional<BufferedImage> logo) throws IOException {
 		double size = Math.min(height * TITLE_SIZE, width * TITLE_SIZE * (style == Text.Style.CLEAN ? 0.8 : 1.1));
 		double smallSize = size * (style == Text.Style.PIXEL ? PIXEL_SUBTITLE_SHARE : SUBTITLE_SHARE);
-		List<Shape> title = text.title() == null ? List.of() : write(text.title(), true, size);
+		double titleSize = style == Text.Style.PIXEL && logo.isEmpty() ? size * PIXEL_GROWTH : size;
+		List<Shape> title = text.title() == null ? List.of() : write(text.title(), true, titleSize);
 		List<Shape> subtitle = text.subtitle() == null ? List.of() : write(text.subtitle(), false, smallSize);
 		double logoEnd = logo.map(picture -> drawLogo(graphics, picture, width, height, !text.isEmpty())).orElse(0.0);
 		double gap = title.isEmpty() || subtitle.isEmpty() ? 0 : size * (style == Text.Style.PIXEL ? 0.45 : 0.3);
 		double block = blockHeight(title) + gap + blockHeight(subtitle);
-		double middle = height * (style == Text.Style.CAPTION ? CAPTION_PLACE : 0.5);
+		double middle = height * place();
 		double top = logoEnd > 0 ? logoEnd + size * 0.5 : middle - block / 2;
 		Color color = text.color() == null ? Color.WHITE : new Color(text.color());
-		top = paint(title, top, size, subtitle.isEmpty() ? color : Color.WHITE);
+		top = paint(title, top, titleSize, subtitle.isEmpty() ? color : Color.WHITE);
 		paint(subtitle, top + gap, smallSize, color);
+	}
+
+	private double place() {
+		return switch (text.place()) {
+			case AUTO -> style == Text.Style.CAPTION ? BOTTOM : MIDDLE;
+			case TOP -> TOP;
+			case MIDDLE -> MIDDLE;
+			case BOTTOM -> BOTTOM;
+		};
 	}
 
 	/** @return where the text ends */

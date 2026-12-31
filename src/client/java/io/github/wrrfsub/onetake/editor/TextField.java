@@ -88,6 +88,7 @@ final class TextField extends Field {
 	@Override
 	public void setFocused(boolean focused) {
 		super.setFocused(focused);
+		Minecraft.getInstance().onTextInputFocusChange(this, focused);
 
 		if (!focused && typed != null) {
 			typed = null;

@@ -31,7 +31,7 @@ public record Script(List<Vec3> path, Gait gait, Deed deed, Vec3 lookAt, double 
 			this.speed = blocksPerSecond / Performance.TICKS_PER_SECOND;
 		}
 
-		private boolean usesGround() {
+		public boolean usesGround() {
 			return this != SWIM && this != GLIDE;
 		}
 	}

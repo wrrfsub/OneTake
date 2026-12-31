@@ -3,10 +3,13 @@ package io.github.wrrfsub.onetake.tool;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import net.minecraft.client.Minecraft;
 
 import io.github.wrrfsub.onetake.mcp.ToolException;
+import io.github.wrrfsub.onetake.project.Project;
+import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.scene.Permission;
 import io.github.wrrfsub.onetake.studio.Shoot;
 import io.github.wrrfsub.onetake.studio.Studio;
@@ -28,6 +31,14 @@ final class Game {
 				throw new ToolException(problem);
 			});
 			return action.get();
+		});
+	}
+
+	/** Changes the timeline between two frames, because the editor could be drawing it. */
+	static void change(Workspace workspace, UnaryOperator<Project> change) throws Exception {
+		call(() -> {
+			workspace.change(change);
+			return workspace;
 		});
 	}
 

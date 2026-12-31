@@ -40,7 +40,7 @@ final class ComposeTool extends RecordTool<ComposeTool.Input> {
 
 		return jobs.run(() -> "writing music", () -> {
 			String file = library.compose(name, song);
-			workspace.change(project -> project.withMusic(file, 0));
+			Game.change(workspace, project -> project.withMusic(file, 0));
 			return ToolResult.text(describe(file, song));
 		});
 	}

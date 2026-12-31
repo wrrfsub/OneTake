@@ -4,6 +4,7 @@ import java.util.function.DoubleConsumer;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -79,6 +80,10 @@ final class NumberField extends Field {
 
 	@Override
 	protected void onDrag(MouseButtonEvent event, double deltaX, double deltaY) {
+		if (!visible) {
+			return;
+		}
+
 		typed = null;
 		dragged += deltaX * step;
 		change.accept(Math.round(dragged / step) * step);
@@ -97,6 +102,7 @@ final class NumberField extends Field {
 	@Override
 	public void setFocused(boolean focused) {
 		super.setFocused(focused);
+		Minecraft.getInstance().onTextInputFocusChange(this, focused);
 
 		if (!focused) {
 			typed = null;
@@ -146,6 +152,10 @@ final class NumberField extends Field {
 	}
 
 	private boolean nudge(double steps) {
+		if (!visible) {
+			return false;
+		}
+
 		change.accept(value.getAsDouble() + steps * step);
 		finish.run();
 		return true;

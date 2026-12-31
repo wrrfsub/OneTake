@@ -143,6 +143,7 @@ final class Inspector {
 		add(shot, new TextField(text("subtitle_text"), () -> effects().text().subtitle(), subtitle -> drag(old -> old.withText(old.text().withSubtitle(subtitle))),
 				editor.workspace()::finishDrag, MAX_TEXT));
 		BooleanSupplier written = () -> shot.getAsBoolean() && !effects().text().isEmpty();
+		add(written, choice("text_place", Text.Place.values(), () -> effects().text().place(), (old, place) -> old.withEffects(old.effects().withText(old.effects().text().withPlace(place)))));
 		add(written, choice("text_style", Text.Style.values(), () -> effects().text().style(), (old, style) -> old.withEffects(old.effects().withText(old.effects().text().withStyle(style)))));
 		add(written, choice("text_color", () -> text("color." + colorName()).getString(), menu -> COLORS.forEach((name, color) ->
 				menu.choice(text("color." + name), "", name.equals(colorName()), () -> change(old -> old.withEffects(old.effects().withText(old.effects().text().withColor(color))))))));

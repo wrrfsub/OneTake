@@ -92,6 +92,12 @@ class ToolsTest {
 		assertTrue(problem.getMessage().contains(expected), problem.getMessage());
 	}
 
+	@Test
+	void everyToolHasANameInTheChat() {
+		JsonObject texts = JsonParser.parseString(Resources.read("lang/en_us.json")).getAsJsonObject();
+		tools.forEach(tool -> assertTrue(texts.has("onetake.tool." + tool.name()), tool.name()));
+	}
+
 	/** Claude Code shows its AI only the first 2048 characters of these. */
 	@Test
 	void nothingIsCutOff() {

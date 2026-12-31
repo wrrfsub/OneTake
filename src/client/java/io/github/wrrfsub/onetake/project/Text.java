@@ -7,8 +7,8 @@ package io.github.wrrfsub.onetake.project;
  * @param subtitle smaller, below the title, or null
  * @param color of the title as RGB, or null for white
  */
-public record Text(String title, String subtitle, Style style, Integer color) {
-	public static final Text NONE = new Text(null, null, Style.CLEAN, null);
+public record Text(String title, String subtitle, Style style, Place place, Integer color) {
+	public static final Text NONE = new Text(null, null, Style.CLEAN, Place.AUTO, null);
 	private static final double SETTLE = 0.22;
 
 	/** How texts look and how they come into the picture. */
@@ -57,11 +57,17 @@ public record Text(String title, String subtitle, Style style, Integer color) {
 		}
 	}
 
+	/** Where texts are. Captions are at the bottom by default, everything else is in the middle. */
+	public enum Place {
+		AUTO, TOP, MIDDLE, BOTTOM
+	}
+
 	/** Empty texts are no texts. */
 	public Text {
 		title = title == null || title.isBlank() ? null : title.strip();
 		subtitle = subtitle == null || subtitle.isBlank() ? null : subtitle.strip();
 		style = style == null ? Style.CLEAN : style;
+		place = place == null ? Place.AUTO : place;
 	}
 
 	public boolean isEmpty() {
@@ -69,18 +75,22 @@ public record Text(String title, String subtitle, Style style, Integer color) {
 	}
 
 	public Text withTitle(String title) {
-		return new Text(title, subtitle, style, color);
+		return new Text(title, subtitle, style, place, color);
 	}
 
 	public Text withSubtitle(String subtitle) {
-		return new Text(title, subtitle, style, color);
+		return new Text(title, subtitle, style, place, color);
 	}
 
 	public Text withStyle(Style style) {
-		return new Text(title, subtitle, style, color);
+		return new Text(title, subtitle, style, place, color);
+	}
+
+	public Text withPlace(Place place) {
+		return new Text(title, subtitle, style, place, color);
 	}
 
 	public Text withColor(Integer color) {
-		return new Text(title, subtitle, style, color);
+		return new Text(title, subtitle, style, place, color);
 	}
 }

@@ -34,7 +34,7 @@ import io.github.wrrfsub.onetake.video.Take;
 
 final class FilmTool extends RecordTool<FilmTool.Input> {
 	record Input(String name, Integer place, List<View> keyframes, Double seconds, String easing, Double time, Double timeEnd,
-			String weather, Boolean showPlayer, String look, String picture, String title, String subtitle, String textStyle, String textColor,
+			String weather, Boolean showPlayer, String look, String picture, String title, String subtitle, String textStyle, String textPlace, String textColor,
 			Double worldSpeed, Double worldSpeedEnd, Double shake, String transition, String sound, List<Happening> effects, List<Member> cast,
 			Double replayStart, Followed follow, Boolean draft, Boolean force) {
 	}
@@ -80,7 +80,7 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 		}
 
 		return jobs.run(production::progress, () -> {
-			workspace.change(project -> place < 0 ? project.with(shot) : project.withShotAt(place, shot));
+			Game.change(workspace, project -> place < 0 ? project.with(shot) : project.withShotAt(place, shot));
 			return describe(draft ? production.draft(shot, size) : production.film(shot, size), draft);
 		});
 	}
@@ -132,7 +132,8 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 				Arguments.choice("transition", input.transition(), Transition.class, Transition.CUT),
 				Arguments.choice("sound", input.sound(), Sound.class, Sound.NONE),
 				new Text(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()),
-						Arguments.choice("text_style", input.textStyle(), Text.Style.class, Text.Style.CLEAN), Arguments.color("text_color", input.textColor())),
+						Arguments.choice("text_style", input.textStyle(), Text.Style.class, Text.Style.CLEAN),
+						Arguments.choice("text_place", input.textPlace(), Text.Place.class, Text.Place.AUTO), Arguments.color("text_color", input.textColor())),
 				roles, bursts(input), moment(input), input.follow() == null ? null : input.follow().follow());
 	}
 

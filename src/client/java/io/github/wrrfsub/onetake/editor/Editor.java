@@ -835,12 +835,18 @@ public final class Editor {
 		addingKeyframes = false;
 	}
 
+	/** Does nothing with -1, because the AI can remove a shot while the player changes it. */
 	void changeShot(int index, UnaryOperator<Shot> change) {
-		workspace.change(project -> project.withShot(index, change));
+		if (index >= 0) {
+			workspace.change(project -> project.withShot(index, change));
+		}
 	}
 
+	/** @see #changeShot */
 	void dragShot(int index, UnaryOperator<Shot> change) {
-		workspace.drag(project -> project.withShot(index, change));
+		if (index >= 0) {
+			workspace.drag(project -> project.withShot(index, change));
+		}
 	}
 
 	/** The songs in the media folder. */

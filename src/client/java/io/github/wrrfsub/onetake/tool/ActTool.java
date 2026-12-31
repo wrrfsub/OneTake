@@ -15,7 +15,9 @@ import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.client.Minecraft;
 import net.minecraft.commands.arguments.item.ItemParser;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -80,6 +82,7 @@ final class ActTool extends RecordTool<ActTool.Input> {
 		Skin skin = input.playerSkin() != null ? skinOf(input.playerSkin()) : word == null ? null : Skin.builtIn(word);
 		boolean vanishes = Arguments.flag(input.vanish(), false);
 
+		List<String> surprises = new ArrayList<>();
 		List<Performance> people = Game.callWithCamera(() -> {
 			Minecraft minecraft = Minecraft.getInstance();
 			Map<EquipmentSlot, JsonElement> outfit = outfit(input, minecraft);
@@ -91,11 +94,12 @@ final class ActTool extends RecordTool<ActTool.Input> {
 				performances.add(part.perform(place -> ground(minecraft.level, place), outfit, own, vanishes));
 			}
 
+			surprises.addAll(surprises(minecraft.level, script));
 			return performances;
 		});
 
 		library.save(name, people);
-		return ToolResult.text(describe(name, people));
+		return ToolResult.text(describe(name, people) + String.join("", surprises));
 	}
 
 	private static Script script(Input input) {
@@ -166,6 +170,31 @@ final class ActTool extends RecordTool<ActTool.Input> {
 				"%s takes %.1f s%s and ends at [%.1f, %.1f, %.1f]. Use it in the cast of a shot, and check the pictures: they go straight and don't avoid walls.",
 				name, people.stream().mapToDouble(Performance::seconds).max().orElseThrow(), people.size() == 1 ? "" : " with " + people.size() + " people",
 				end.position().x, end.position().y, end.position().z);
+	}
+
+	/** What the AI should know about the places it chose, because it can't see them. */
+	private static List<String> surprises(Level level, Script script) {
+		List<String> surprises = new ArrayList<>();
+
+		if (!script.gait().usesGround()) {
+			return surprises;
+		}
+
+		for (int i = 0; i < script.path().size(); i++) {
+			Vec3 place = script.path().get(i);
+			Vec3 ground = ground(level, place);
+			String name = "\n- Place " + (i + 1) + " ";
+
+			if (!level.getFluidState(BlockPos.containing(ground.add(0, 0.5, 0))).isEmpty()) {
+				surprises.add(name + "is in water or lava.");
+			} else if (!level.noCollision(EntityTypes.PLAYER.getDimensions().makeBoundingBox(ground.add(0, 0.1, 0)))) {
+				surprises.add(name + "is inside of blocks.");
+			} else if (place.y - ground.y > STEP_UP) {
+				surprises.add(String.format(Locale.ROOT, "%sis in the air. The ground there is at %.1f.", name, ground.y));
+			}
+		}
+
+		return surprises;
 	}
 
 	private static Vec3 ground(Level level, Vec3 place) {

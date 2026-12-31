@@ -22,8 +22,8 @@ import io.github.wrrfsub.onetake.camera.CameraPose;
 /** Finds problems with a camera move before it's filmed. */
 public final class PathInspector {
 	private static final double CAMERA_SIZE = 0.3;
-	private static final double MAX_BLOCKS_PER_SECOND = 25;
-	private static final double MAX_DEGREES_PER_SECOND = 60;
+	private static final double MAX_BLOCKS_PER_SECOND = 45;
+	private static final double MAX_DEGREES_PER_SECOND = 110;
 	private static final Set<Block> INVISIBLE = Set.of(Blocks.BARRIER, Blocks.LIGHT, Blocks.STRUCTURE_VOID);
 
 	private final Level level;

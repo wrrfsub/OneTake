@@ -146,6 +146,16 @@
 				],
 				"description": "clean fades in small and elegant. pixel uses the letters of the game with a thick outline and slams into the picture, for trailers. caption is bold text in the lower part that pops up, for vertical shorts. Default clean."
 			},
+			"text_place": {
+				"type": "string",
+				"enum": [
+					"auto",
+					"top",
+					"middle",
+					"bottom"
+				],
+				"description": "Where the text is, so that it doesn't cover faces or the subject. Default auto: captions at the bottom, everything else in the middle."
+			},
 			"text_color": {
 				"type": "string",
 				"pattern": "^#[0-9a-fA-F]{6}$",

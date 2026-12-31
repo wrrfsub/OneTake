@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.MultilineTextField;
@@ -73,6 +74,13 @@ final class TextBox extends AbstractWidget {
 		int lines = Math.clamp(text.getLineCount(), 1, MAX_LINES);
 		int height = lines * LINE + 2 * PADDING - 1;
 		setRectangle(width, height, x, bottom - height);
+	}
+
+	/** Without this the game sends no letters, only keys. */
+	@Override
+	public void setFocused(boolean focused) {
+		super.setFocused(focused);
+		Minecraft.getInstance().onTextInputFocusChange(this, focused);
 	}
 
 	String value() {
