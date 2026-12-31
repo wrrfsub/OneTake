@@ -44,6 +44,7 @@ final class Stage implements AutoCloseable {
 		minecraft.options.enableVsync().set(false);
 		minecraft.gui.setScreen(null);
 		setHudHidden(true);
+		FlawlessFrames.set(true);
 	}
 
 	void prepare(Frame frame) {
@@ -58,6 +59,7 @@ final class Stage implements AutoCloseable {
 
 	@Override
 	public void close() {
+		FlawlessFrames.set(false);
 		((WindowInvoker) (Object) minecraft.getWindow()).onetake$refreshFramebufferSize();
 		minecraft.options.pauseOnLostFocus = pauseOnLostFocus;
 		minecraft.options.enableVsync().set(vsync);
