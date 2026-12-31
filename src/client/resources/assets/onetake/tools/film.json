@@ -1,0 +1,124 @@
+{
+	"name": "film",
+	"title": "Film a shot",
+	"description": "Films one shot with a camera that flies smoothly through the keyframes at a steady speed. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. Filming again with the same name replaces the take.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"name": {
+				"type": "string",
+				"pattern": "^[a-z0-9_-]{1,40}$",
+				"description": "Name of the take."
+			},
+			"keyframes": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"position": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"minItems": 3,
+							"maxItems": 3,
+							"description": "Where the camera is, as [x, y, z]."
+						},
+						"target": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"minItems": 3,
+							"maxItems": 3,
+							"description": "The point the camera looks at, as [x, y, z]."
+						},
+						"fov": {
+							"type": "number",
+							"minimum": 10,
+							"maximum": 110,
+							"description": "Vertical field of view in degrees. 60 is normal, 30 to 40 looks like a long lens. Default 60."
+						}
+					},
+					"required": [
+						"position",
+						"target"
+					],
+					"additionalProperties": false
+				},
+				"minItems": 1,
+				"maxItems": 20,
+				"description": "The path of the camera. Two are enough for most shots, one is a shot that stands still."
+			},
+			"seconds": {
+				"type": "number",
+				"minimum": 0.5,
+				"maximum": 60,
+				"description": "Length of the shot. Film about a second more than you need."
+			},
+			"easing": {
+				"type": "string",
+				"enum": [
+					"none",
+					"in",
+					"out",
+					"both"
+				],
+				"description": "Whether the camera starts or stops softly. Default none, which is best for shots that are cut together."
+			},
+			"time": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 24000,
+				"description": "Time of day for the picture in ticks: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Default: the time in the world, which keeps running."
+			},
+			"time_end": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 24000,
+				"description": "Time of day at the end, for a time-lapse. Needs time."
+			},
+			"clear_weather": {
+				"type": "boolean",
+				"description": "Hide rain and thunder. Default true."
+			},
+			"show_player": {
+				"type": "boolean",
+				"description": "Show the player, who stands where they are in the world. Default false."
+			},
+			"width": {
+				"type": "number",
+				"minimum": 320,
+				"maximum": 3840,
+				"description": "Default 1920. Has to be even."
+			},
+			"height": {
+				"type": "number",
+				"minimum": 320,
+				"maximum": 3840,
+				"description": "Default 1080. Has to be even."
+			},
+			"fps": {
+				"type": "number",
+				"minimum": 24,
+				"maximum": 60,
+				"description": "Default 60."
+			},
+			"force": {
+				"type": "boolean",
+				"description": "Film even if the check finds problems. Default false."
+			}
+		},
+		"required": [
+			"name",
+			"keyframes",
+			"seconds"
+		],
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": false,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

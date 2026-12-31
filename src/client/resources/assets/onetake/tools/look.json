@@ -1,0 +1,72 @@
+{
+	"name": "look",
+	"title": "Take test pictures",
+	"description": "Takes up to 9 small pictures from any camera positions near the player and tells what is in the middle of each. Use it to find places and to check the start and end of a shot before filming.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"views": {
+				"type": "array",
+				"items": {
+					"type": "object",
+					"properties": {
+						"position": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"minItems": 3,
+							"maxItems": 3,
+							"description": "Where the camera is, as [x, y, z]."
+						},
+						"target": {
+							"type": "array",
+							"items": {
+								"type": "number"
+							},
+							"minItems": 3,
+							"maxItems": 3,
+							"description": "The point the camera looks at, as [x, y, z]."
+						},
+						"fov": {
+							"type": "number",
+							"minimum": 10,
+							"maximum": 110,
+							"description": "Vertical field of view in degrees. 60 is normal, 30 to 40 looks like a long lens. Default 60."
+						}
+					},
+					"required": [
+						"position",
+						"target"
+					],
+					"additionalProperties": false
+				},
+				"minItems": 1,
+				"maxItems": 9
+			},
+			"time": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 24000,
+				"description": "Time of day for the picture in ticks: 0 sunrise, 6000 noon, 12000 sunset, 18000 midnight. Default: the time in the world, which keeps running."
+			},
+			"clear_weather": {
+				"type": "boolean",
+				"description": "Hide rain and thunder. Default true."
+			},
+			"show_player": {
+				"type": "boolean",
+				"description": "Show the player, who stands where they are in the world. Default false."
+			}
+		},
+		"required": [
+			"views"
+		],
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

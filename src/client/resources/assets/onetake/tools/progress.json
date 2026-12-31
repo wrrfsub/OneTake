@@ -1,0 +1,15 @@
+{
+	"name": "progress",
+	"title": "Wait for work",
+	"description": "Waits for the result of a tool that answered \"Not done yet\". Call it again until the result comes.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {},
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

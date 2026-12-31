@@ -1,0 +1,90 @@
+package io.github.wrrfsub.onetake.tool;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalDouble;
+
+import net.minecraft.world.phys.Vec3;
+
+import io.github.wrrfsub.onetake.mcp.ToolException;
+import io.github.wrrfsub.onetake.video.Library;
+
+/** Checks for arguments that come from the AI. */
+final class Arguments {
+	private static final double MAX_COORDINATE = 29_999_984;
+	private static final double MAX_HEIGHT = 4096;
+
+	private Arguments() {
+	}
+
+	static <T> List<T> list(String name, List<T> values, int max) {
+		if (values == null || values.isEmpty() || values.size() > max || values.contains(null)) {
+			throw new ToolException(name + " needs 1 to " + max + " entries.");
+		}
+
+		return values;
+	}
+
+	static double number(String name, Double value, double min, double max, double fallback) {
+		if (value == null) {
+			return fallback;
+		}
+
+		return number(name, value, min, max);
+	}
+
+	static double number(String name, Double value, double min, double max) {
+		if (value == null || !(value >= min && value <= max)) {
+			throw new ToolException(String.format(Locale.ROOT, "%s has to be a number from %s to %s.", name, plain(min), plain(max)));
+		}
+
+		return value;
+	}
+
+	static Vec3 position(String name, List<Double> value) {
+		if (value == null || value.size() != 3 || value.contains(null)) {
+			throw new ToolException(name + " has to be [x, y, z].");
+		}
+
+		return new Vec3(
+				number(name + " x", value.get(0), -MAX_COORDINATE, MAX_COORDINATE),
+				number(name + " y", value.get(1), -MAX_HEIGHT, MAX_HEIGHT),
+				number(name + " z", value.get(2), -MAX_COORDINATE, MAX_COORDINATE));
+	}
+
+	static <E extends Enum<E>> E choice(String name, String value, Class<E> type, E fallback) {
+		if (value == null) {
+			return fallback;
+		}
+
+		for (E constant : type.getEnumConstants()) {
+			if (constant.name().toLowerCase(Locale.ROOT).equals(value)) {
+				return constant;
+			}
+		}
+
+		throw new ToolException(name + " has to be one of: "
+				+ Arrays.toString(type.getEnumConstants()).toLowerCase(Locale.ROOT) + ".");
+	}
+
+	static String fileName(String name, String value) {
+		if (!Library.isValidName(value)) {
+			throw new ToolException(name + " can only use a-z, 0-9, - and _, with up to 40 characters.");
+		}
+
+		return value;
+	}
+
+	static OptionalDouble timeOfDay(String name, Double value) {
+		return value == null ? OptionalDouble.empty() : OptionalDouble.of(number(name, value, 0, 24_000));
+	}
+
+	static boolean flag(Boolean value, boolean fallback) {
+		return value == null ? fallback : value;
+	}
+
+	private static String plain(double value) {
+		return value == Math.rint(value) ? String.valueOf((long) value) : String.valueOf(value);
+	}
+}

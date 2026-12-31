@@ -1,0 +1,28 @@
+{
+	"name": "go_to",
+	"title": "Move the player",
+	"description": "Moves the player, so the world around that place loads and can be filmed. Only works in creative or spectator mode. Tell the player before you use it, and bring them back at the end.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"position": {
+				"type": "array",
+				"items": {
+					"type": "number"
+				},
+				"minItems": 3,
+				"maxItems": 3,
+				"description": "Where the player's feet will be, as [x, y, z]."
+			}
+		},
+		"required": [
+			"position"
+		],
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": false,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

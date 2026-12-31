@@ -1,0 +1,22 @@
+{
+	"name": "scene_info",
+	"title": "Look at the world",
+	"description": "Tells where the player is, the time, weather, creatures nearby, takes filmed so far and files for music and pictures. Returns a map of the loaded world from above with a table of heights. Call this first.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"radius": {
+				"type": "number",
+				"minimum": 2,
+				"maximum": 16,
+				"description": "How far the map goes, in chunks. Default 8."
+			}
+		},
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}
