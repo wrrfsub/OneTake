@@ -1,0 +1,13 @@
+body:
+  - type: input
+    id: video
+    attributes:
+      label: Your video
+      description: A link, or drop the file into the text below.
+  - type: textarea
+    id: story
+    attributes:
+      label: How did you make it?
+      description: What you asked the AI, what you changed yourself, and the shader pack if you used one.
+    validations:
+      required: true

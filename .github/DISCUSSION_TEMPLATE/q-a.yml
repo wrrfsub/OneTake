@@ -1,0 +1,18 @@
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Something broken? [Open a bug report](https://github.com/wrrfsub/OneTake/issues/new?template=bug_report.yml) instead.
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What are you trying to do, and where are you stuck?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Your setup
+      description: Leave it out if it doesn't matter for the question.
+      placeholder: Minecraft 26.3, OneTake 0.1.0, Windows, Sodium and Iris

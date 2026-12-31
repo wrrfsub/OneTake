@@ -1,0 +1,13 @@
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What should OneTake do, and what would you make with it? Rough is fine.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: With another mod, by hand, or not at all.

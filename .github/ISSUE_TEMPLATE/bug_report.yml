@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in OneTake is broken.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OneTake isn't finished, so bugs are expected and reports really help. For a security problem, stop here and read [SECURITY.md](https://github.com/wrrfsub/OneTake/blob/main/.github/SECURITY.md).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Screenshots and videos help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: |
+        1. Open the editor in a new world
+        2. Press K twice
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: minecraft
+    attributes:
+      label: Minecraft version
+      options:
+        - "26.3"
+        - "26.2"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OneTake version
+      description: It's in the name of the jar. If you built it yourself, add the commit.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: mods
+    attributes:
+      label: Other mods and shaders
+      description: Sodium, Iris, the shader pack, or the name of your modpack.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: |
+        `logs/latest.log` in your game folder, or the crash report. If a video failed, add `onetake/ffmpeg.log` too.
+        Never post `config/onetake.json`, it has your secret token in it.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send it
+      options:
+        - label: I searched the issues and nobody has reported this yet.
+          required: true
+        - label: There are no tokens, passwords or private details in what I pasted.
+          required: true

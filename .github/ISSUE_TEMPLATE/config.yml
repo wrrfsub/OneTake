@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/wrrfsub/OneTake/discussions/new?category=q-a
+    about: Not sure how something works? Ask here.
+  - name: Share an idea or a video
+    url: https://github.com/wrrfsub/OneTake/discussions
+    about: Rough ideas and videos you made go in Discussions.
+  - name: Report a security problem
+    url: https://github.com/wrrfsub/OneTake/security/advisories/new
+    about: Please report these privately, never in a public issue.

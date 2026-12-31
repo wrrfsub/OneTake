@@ -1,0 +1,41 @@
+name: Feature request
+description: Something OneTake should be able to do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only a rough idea so far? Start in [Discussions](https://github.com/wrrfsub/OneTake/discussions/new?category=ideas) instead.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to film or make?
+      description: What gets in your way today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: How should it work?
+      description: If you've seen it in another mod or video editor, a link or screenshot helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who would use it?
+      options:
+        - The player, in the editor
+        - The AI
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you like to build it?
+      options:
+        - "No"
+        - "Yes, once we agree on how"
+    validations:
+      required: true
