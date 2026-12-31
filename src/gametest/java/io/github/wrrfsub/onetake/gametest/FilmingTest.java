@@ -49,6 +49,10 @@ public final class FilmingTest implements FabricClientGameTest {
 			GameState before = context.computeOnClient(GameState::of);
 
 			call(context, library, "scene_info", "{}");
+			world.getServer().runCommand(String.format("fill %d %d %d %d %d %d stone_bricks hollow",
+					player.getX() + 20, player.getY(), player.getZ() + 20, player.getX() + 30, player.getY() + 9, player.getZ() + 28));
+			world.getConnection().waitForClientboundPackets();
+			check(call(context, library, "find_spots", "{}").contains("Something built, 11 x 9 blocks and 10 high, mostly stone bricks"), "the house is found");
 			call(context, library, "look", "{'views': [" + view(player, 0, 20) + ", " + view(player, 10, 40) + "]}");
 			context.runOnClient(minecraft -> minecraft.gui.setScreen(new PauseScreen(true)));
 			call(context, library, "film", "{'name': 'test', 'seconds': 2, 'width': 1280, 'height': 720, 'keyframes': ["
@@ -82,7 +86,7 @@ public final class FilmingTest implements FabricClientGameTest {
 		throw new AssertionError(tool + " should have refused " + arguments);
 	}
 
-	private static void call(ClientGameTestContext context, Library library, String name, String arguments) {
+	private static String call(ClientGameTestContext context, Library library, String name, String arguments) {
 		JsonObject json = JsonParser.parseString(arguments).getAsJsonObject();
 		McpTool tool = Tools.create(library).stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
 		CompletableFuture<ToolResult> result = CompletableFuture.supplyAsync(() -> {
@@ -95,7 +99,7 @@ public final class FilmingTest implements FabricClientGameTest {
 		context.waitFor(minecraft -> result.isDone(), TIMEOUT_TICKS);
 
 		try {
-			result.join();
+			return result.join().toString();
 		} catch (CompletionException e) {
 			throw (AssertionError) e.getCause();
 		}

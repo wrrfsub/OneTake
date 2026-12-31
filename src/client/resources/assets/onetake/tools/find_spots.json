@@ -1,0 +1,28 @@
+{
+	"name": "find_spots",
+	"title": "Find places to film",
+	"description": "Searches the loaded world for buildings, towers and peaks and takes a small picture of each from a free camera position. Use it after scene_info to see what is worth filming.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"radius": {
+				"type": "number",
+				"minimum": 1,
+				"maximum": 16,
+				"description": "How far to search around the player, in chunks. Default 8."
+			},
+			"time": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 24000,
+				"description": "Time of day for the pictures in ticks. Default: the time in the world."
+			}
+		},
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

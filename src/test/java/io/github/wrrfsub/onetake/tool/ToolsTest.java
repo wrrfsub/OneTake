@@ -37,7 +37,7 @@ class ToolsTest {
 
 	@ParameterizedTest
 	@ValueSource(classes = {SceneInfoTool.Input.class, GoToTool.Input.class, LookTool.Input.class, FilmTool.Input.class,
-			MakeVideoTool.Input.class, ProgressTool.Input.class})
+			MakeVideoTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class})
 	void schemasDescribeTheirInput(Class<?> input) {
 		Set<String> fields = Arrays.stream(input.getRecordComponents())
 				.map(component -> snakeCase(component.getName()))
@@ -65,6 +65,7 @@ class ToolsTest {
 			"film | {'name': 'x', 'seconds': 5, 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 2]}]} | its own position",
 			"look | {'views': [{'position': [0, 1], 'target': [0, 1, 2]}]} | View 1 position has to be [x, y, z]",
 			"make_video | {'name': 'x', 'clips': [{'take': 'missing'}]} | there is no take called missing",
+			"listen | {'music': 'missing.mp3'} | no file called missing.mp3",
 			"progress | {} | Nothing was started yet",
 	})
 	void explainsWrongInput(String tool, String arguments, String expected) {
@@ -76,7 +77,7 @@ class ToolsTest {
 
 	@Test
 	void namesAreUnique() {
-		assertEquals(6, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(8, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {

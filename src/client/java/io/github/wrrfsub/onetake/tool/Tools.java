@@ -13,9 +13,11 @@ public final class Tools {
 		Jobs jobs = new Jobs();
 		return List.of(
 				new SceneInfoTool(library),
+				new FindSpotsTool(jobs),
 				new GoToTool(jobs),
 				new LookTool(jobs),
 				new FilmTool(library, jobs),
+				new ListenTool(library),
 				new MakeVideoTool(library, jobs),
 				new ProgressTool(jobs));
 	}

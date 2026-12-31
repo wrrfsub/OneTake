@@ -1,8 +1,10 @@
 package io.github.wrrfsub.onetake.mcp;
 
 import java.util.Base64;
+import java.util.StringJoiner;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 public final class ToolResult {
@@ -28,6 +30,20 @@ public final class ToolResult {
 		image.addProperty("mimeType", "image/jpeg");
 		content.add(image);
 		return this;
+	}
+
+	/** Only the text, without pictures. */
+	@Override
+	public String toString() {
+		StringJoiner text = new StringJoiner("\n");
+
+		for (JsonElement part : content) {
+			if (part.getAsJsonObject().has("text")) {
+				text.add(part.getAsJsonObject().get("text").getAsString());
+			}
+		}
+
+		return text.toString();
 	}
 
 	JsonObject toJson() {
