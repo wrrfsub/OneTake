@@ -35,16 +35,22 @@ public final class PathInspector {
 	/** @return problems in plain words, empty if the path is fine */
 	public List<String> inspect(List<CameraPose> poses, int fps) {
 		List<String> problems = new ArrayList<>();
-		String last = null;
 
 		for (int i = 0; i < poses.size(); i++) {
-			String found = obstacle(poses.get(i).position());
+			String first = obstacle(poses.get(i).position());
 
-			if (found != null && !found.equals(last)) {
-				problems.add(String.format(Locale.ROOT, "At %.1f s the camera %s.", (double) i / fps, found));
+			if (first == null) {
+				continue;
 			}
 
-			last = found;
+			int start = i;
+
+			while (i + 1 < poses.size() && obstacle(poses.get(i + 1).position()) != null) {
+				i++;
+			}
+
+			problems.add(String.format(Locale.ROOT, "From %.1f to %.1f s the camera hits something. First it %s.",
+					(double) start / fps, (double) i / fps, first));
 		}
 
 		checkMotion(poses, fps, problems);
@@ -55,7 +61,7 @@ public final class PathInspector {
 	public String obstacle(Vec3 position) {
 		BlockPos block = BlockPos.containing(position);
 
-		if (!level.hasChunk(SectionPos.blockToSectionCoord(block.getX()), SectionPos.blockToSectionCoord(block.getZ()))) {
+		if (!level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(block.getX()), SectionPos.blockToSectionCoord(block.getZ()))) {
 			return "is outside of the loaded world at " + format(block);
 		}
 

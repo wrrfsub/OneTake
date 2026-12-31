@@ -96,7 +96,7 @@ public final class WorldMap {
 	}
 
 	private boolean isLoaded(int x, int z) {
-		return level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
+		return level.getChunkSource().hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
 	}
 
 	/** Below a roof, like in the Nether, the surface is the first ground under the height of the player. */
