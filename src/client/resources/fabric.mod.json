@@ -1,0 +1,34 @@
+{
+	"schemaVersion": 1,
+	"id": "onetake",
+	"version": "${version}",
+	"name": "OneTake",
+	"description": "Lets your AI film your world. Ask once, get a finished video.",
+	"authors": [
+		"s4way"
+	],
+	"contact": {
+		"homepage": "https://github.com/wrrfsub/OneTake",
+		"sources": "https://github.com/wrrfsub/OneTake",
+		"issues": "https://github.com/wrrfsub/OneTake/issues"
+	},
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"io.github.wrrfsub.onetake.OneTake"
+		]
+	},
+	"mixins": [
+		{
+			"config": "onetake.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

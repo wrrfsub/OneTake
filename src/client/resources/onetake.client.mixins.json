@@ -1,0 +1,18 @@
+{
+	"required": true,
+	"package": "io.github.wrrfsub.onetake.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CameraMixin",
+		"FramerateLimitTrackerMixin",
+		"GameRendererMixin",
+		"IrisTimerMixin",
+		"MinecraftMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

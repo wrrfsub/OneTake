@@ -1,0 +1,208 @@
+package io.github.wrrfsub.onetake.studio;
+
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+
+import io.github.wrrfsub.onetake.camera.CameraPose;
+
+/** Runs one {@link Shoot} at a time. Everything here happens on the render thread. */
+public final class Studio {
+	private static final Studio INSTANCE = new Studio();
+	private static final long TERRAIN_PATIENCE_NANOS = 20_000_000_000L;
+	private static final int TERRAIN_SETTLE_FRAMES = 5;
+	private static final long SECOND = 1_000_000_000L;
+
+	public record Progress(int filmed, int total) {
+	}
+
+	/** @param slowdown how much longer than the shot itself it took to film, 1 or less if the game kept up */
+	public record Report(double slowdown, boolean terrainMissing) {
+	}
+
+	private final FilmClock clock = new FilmClock();
+	private volatile Progress progress = new Progress(0, 0);
+	private Take take;
+
+	private Studio() {
+	}
+
+	public static Studio get() {
+		return INSTANCE;
+	}
+
+	public CompletableFuture<Report> film(Shoot shoot) {
+		Minecraft minecraft = Minecraft.getInstance();
+
+		if (take != null) {
+			return CompletableFuture.failedFuture(new ShootException("Already filming. Wait until it's done."));
+		}
+
+		if (minecraft.level == null || minecraft.player == null) {
+			return CompletableFuture.failedFuture(new ShootException("Nobody is in a world. Join one first."));
+		}
+
+		Screen screen = minecraft.gui.screen();
+
+		if (screen != null && !(screen instanceof PauseScreen)) {
+			return CompletableFuture.failedFuture(new ShootException("The player has a menu open. Ask them to close it."));
+		}
+
+		take = new Take(shoot, new Stage(minecraft, shoot));
+		progress = new Progress(0, shoot.capturedFrames());
+		clock.start();
+		return take.done;
+	}
+
+	public void cancel(String reason) {
+		if (take != null) {
+			finish(new ShootException(reason));
+		}
+	}
+
+	public boolean isFilming() {
+		return take != null;
+	}
+
+	/** Frames per second the game may render at most, so it doesn't run ahead of servers that can't follow the film clock. */
+	public int framerateLimit() {
+		return Minecraft.getInstance().hasSingleplayerServer() ? Options.UNLIMITED_FRAMERATE_CUTOFF : take.shoot.fps();
+	}
+
+	public Progress progress() {
+		return progress;
+	}
+
+	public Optional<CameraPose> pose() {
+		return take == null ? Optional.empty() : Optional.of(take.frame().pose());
+	}
+
+	public boolean showsPlayer() {
+		return take != null && take.shoot.showPlayer();
+	}
+
+	public void beginFrame() {
+		if (take == null) {
+			return;
+		}
+
+		Minecraft minecraft = Minecraft.getInstance();
+
+		if (minecraft.level == null || minecraft.player == null) {
+			cancel("The world was closed while filming.");
+		} else if (minecraft.gui.screen() != null) {
+			cancel("Filming stopped because a menu was opened in the game.");
+		} else {
+			boolean serverIsLoading = !Terrain.isLoaded(minecraft);
+
+			if (!take.holding || serverIsLoading) {
+				clock.advance(SECOND / take.shoot.fps());
+			}
+
+			take.stage.prepare(take.frame());
+		}
+	}
+
+	public void endFrame(RenderTarget picture) {
+		if (take == null || take.allFilmed()) {
+			return;
+		}
+
+		take.holding = take.frame().captured() && take.waitsForTerrain();
+
+		if (take.holding) {
+			return;
+		}
+
+		if (take.frame().captured()) {
+			Take filmed = take;
+			Screenshot.takeScreenshot(picture, image -> deliver(filmed, image));
+		}
+
+		take.index++;
+	}
+
+	private void deliver(Take filmed, NativeImage image) {
+		if (take != filmed) {
+			image.close();
+			return;
+		}
+
+		try {
+			take.shoot.sink().accept(image);
+		} catch (Exception e) {
+			finish(e);
+			return;
+		}
+
+		progress = new Progress(progress.filmed() + 1, progress.total());
+
+		if (progress.filmed() == progress.total()) {
+			finish(null);
+		}
+	}
+
+	private void finish(Exception failure) {
+		Take finished = take;
+		take = null;
+		clock.stop();
+		finished.stage.close();
+
+		if (failure == null) {
+			finished.done.complete(finished.report());
+		} else {
+			finished.done.completeExceptionally(failure);
+		}
+	}
+
+	private static final class Take {
+		private final Shoot shoot;
+		private final Stage stage;
+		private final CompletableFuture<Report> done = new CompletableFuture<>();
+		private int index;
+		private boolean holding;
+		private int settledFrames;
+		private final long started;
+		private long waitingSince;
+		private long waited;
+
+		private Take(Shoot shoot, Stage stage) {
+			this.shoot = shoot;
+			this.stage = stage;
+			this.started = System.nanoTime();
+		}
+
+		private Frame frame() {
+			return shoot.frames().get(Math.min(index, shoot.frames().size() - 1));
+		}
+
+		private boolean allFilmed() {
+			return index >= shoot.frames().size();
+		}
+
+		private Report report() {
+			double seconds = (double) (System.nanoTime() - started - waited) / SECOND;
+			return new Report(seconds * shoot.fps() / shoot.frames().size(), waited >= TERRAIN_PATIENCE_NANOS);
+		}
+
+		private boolean waitsForTerrain() {
+			long now = System.nanoTime();
+
+			if (holding) {
+				waited += now - waitingSince;
+			}
+
+			waitingSince = now;
+			Minecraft minecraft = Minecraft.getInstance();
+			settledFrames = Terrain.isLoaded(minecraft) && Terrain.isBuilt(minecraft) ? settledFrames + 1 : 0;
+			return waited < TERRAIN_PATIENCE_NANOS && settledFrames < (holding ? TERRAIN_SETTLE_FRAMES : 1);
+		}
+	}
+}
