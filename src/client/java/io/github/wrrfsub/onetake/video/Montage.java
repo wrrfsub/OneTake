@@ -39,7 +39,7 @@ public final class Montage {
 	 * @param cut told the number of clips that are done
 	 * @return the length of the video in seconds
 	 */
-	public double make(List<Clip> clips, Library library, Optional<Soundtrack> music, Path output, IntConsumer cut)
+	public double make(List<Clip> clips, Optional<Soundtrack> music, Path output, IntConsumer cut)
 			throws IOException, InterruptedException {
 		Path workspace = Files.createTempDirectory(output.getParent(), ".cutting");
 
@@ -54,7 +54,7 @@ public final class Montage {
 				end += clip.length();
 				int clipFrames = (int) Math.round(end * fps) - frames;
 				frames += clipFrames;
-				ffmpeg.run(cutArguments(clip, clipFrames, library.takeFile(clip.take().name()), workspace.resolve(part)));
+				ffmpeg.run(cutArguments(clip, clipFrames, workspace.resolve(part)));
 				parts.add("file '" + part + "'");
 				cut.accept(i + 1);
 			}
@@ -77,8 +77,8 @@ public final class Montage {
 		return ffmpeg.read(List.of("-i", video.toString(), "-vf", filter, "-frames:v", "1", "-q:v", "4", "-f", "mjpeg", "-"));
 	}
 
-	private List<String> cutArguments(Clip clip, int frames, Path take, Path output) {
-		List<String> arguments = new ArrayList<>(List.of("-ss", number(clip.start()), "-i", take.toString()));
+	private List<String> cutArguments(Clip clip, int frames, Path output) {
+		List<String> arguments = new ArrayList<>(List.of("-i", clip.take().toString()));
 		clip.picture().ifPresent(picture -> arguments.addAll(List.of("-loop", "1", "-framerate", String.valueOf(fps), "-i", picture.toString())));
 		arguments.addAll(List.of("-filter_complex", filter(clip, (double) frames / fps), "-map", "[out]", "-frames:v", String.valueOf(frames)));
 		arguments.addAll(ffmpeg.finishedOptions());

@@ -1,0 +1,142 @@
+package io.github.wrrfsub.onetake.project;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import net.minecraft.world.phys.Vec3;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.github.wrrfsub.onetake.camera.Easing;
+import io.github.wrrfsub.onetake.camera.Keyframe;
+
+class WorkspaceTest {
+	@TempDir
+	private Path folder;
+	private Workspace workspace;
+
+	@BeforeEach
+	void open() {
+		workspace = new Workspace(folder);
+		workspace.open("My World");
+	}
+
+	@Test
+	void remembersTheProjectOfEachWorld() {
+		workspace.change(project -> project.with(shot("a", 4)).with(shot("b", 2)).withMusic("song.mp3", 1.5));
+		Project saved = workspace.project();
+
+		workspace.open("Other World");
+		assertEquals(Project.EMPTY, workspace.project());
+
+		workspace.open("My World");
+		assertEquals(saved, workspace.project());
+	}
+
+	@Test
+	void undoesDragsAsOneChange() {
+		workspace.change(project -> project.with(shot("a", 4)));
+		workspace.drag(project -> project.withShot(0, shot -> shot.lasting(5)));
+		workspace.drag(project -> project.withShot(0, shot -> shot.lasting(6)));
+		workspace.finishDrag();
+		assertEquals(6, workspace.project().seconds());
+
+		workspace.undo();
+		assertEquals(4, workspace.project().seconds());
+		workspace.undo();
+		assertEquals(Project.EMPTY, workspace.project());
+		assertFalse(workspace.canUndo());
+
+		workspace.redo();
+		workspace.redo();
+		assertEquals(6, workspace.project().seconds());
+	}
+
+	@Test
+	void keepsFilesItCantRead() throws IOException {
+		workspace.change(project -> project.with(shot("a", 4)));
+		Path file;
+
+		try (var files = Files.list(folder)) {
+			file = files.findFirst().orElseThrow();
+		}
+
+		Files.writeString(file, "{\"shots\": [{\"name\": \"a\"");
+		workspace.open("My World");
+
+		assertEquals(Project.EMPTY, workspace.project());
+		assertTrue(Files.exists(file.resolveSibling(file.getFileName() + ".broken")));
+	}
+
+	@Test
+	void findsWhatIsShownWhen() {
+		Project project = Project.EMPTY.with(shot("a", 4)).with(shot("b", 2)).withShotAt(0, shot("c", 1));
+
+		assertEquals(List.of("c", "a", "b"), project.shots().stream().map(Shot::name).toList());
+		assertEquals("c", project.at(0.5).orElseThrow().shot().name());
+		assertEquals("a", project.at(1).orElseThrow().shot().name());
+		assertEquals(1.5, project.at(6.5).orElseThrow().second(), 1.0E-9);
+		assertEquals(2, project.at(99).orElseThrow().second(), 1.0E-9);
+		assertEquals("shot-4", project.freeName());
+	}
+
+	@Test
+	void keyframesStayInOrder() {
+		Shot shot = shot("a", 4).withKey(key(2)).withKey(key(3));
+
+		assertEquals(List.of(0.0, 2.0, 3.0), shot.keys().stream().map(Key::at).toList());
+		assertEquals(3 - Shot.MIN_KEY_DISTANCE, shot.withKeyAt(1, 10).keys().get(1).at(), 1.0E-9);
+		assertEquals(List.of(0.0, 1.0, 1.5), shot.lasting(2).keys().stream().map(Key::at).toList());
+		assertEquals(3, shot.withKey(key(2.01)).keys().size());
+		assertThrows(IllegalArgumentException.class, () -> shot.withKeys(List.of(key(3), key(2))));
+	}
+
+	@Test
+	void steadyKeyframesNeverShareATime() {
+		Vec3 position = new Vec3(0, 70, 0);
+		List<Keyframe> views = List.of(view(position), view(position), view(position), view(new Vec3(90, 70, 0)));
+
+		assertEquals(4, shot("a", 1).withKeys(Shot.steady(views, 1, Easing.BOTH)).keys().size());
+	}
+
+	@Test
+	void theTwoPartsOfASplitShotLookLikeTheWholeShot() {
+		Shot whole = shot("a", 6).withKeys(List.of(
+				new Key(0, view(new Vec3(0, 70, 0))), new Key(2, view(new Vec3(10, 72, 0))), new Key(6, view(new Vec3(40, 75, 5)))))
+				.withTime(1000.0, 7000.0);
+		List<Shot> parts = whole.split(3, "b");
+
+		assertEquals(List.of("a", "b"), parts.stream().map(Shot::name).toList());
+		assertEquals(6, parts.getFirst().seconds() + parts.getLast().seconds());
+		assertEquals(4000, parts.getFirst().timeEnd());
+		assertEquals(4000, parts.getLast().time());
+
+		for (double second = 0; second <= 6; second += 0.5) {
+			Vec3 expected = whole.poseAt(second).position();
+			Vec3 actual = second < 3 ? parts.getFirst().poseAt(second).position() : parts.getLast().poseAt(second - 3).position();
+			assertEquals(0, expected.distanceTo(actual), 0.6, "at " + second);
+		}
+
+		assertThrows(IllegalArgumentException.class, () -> whole.split(0.1, "b"));
+	}
+
+	private static Shot shot(String name, double seconds) {
+		return new Shot(name, seconds, List.of(key(0)), Easing.NONE, null, null, true, false, null);
+	}
+
+	private static Key key(double at) {
+		return new Key(at, view(new Vec3(at, 70, 0)));
+	}
+
+	private static Keyframe view(Vec3 position) {
+		return new Keyframe(position, position.add(0, 0, 10), 60);
+	}
+}

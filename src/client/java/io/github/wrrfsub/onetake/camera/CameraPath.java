@@ -7,40 +7,64 @@ import java.util.function.ToDoubleFunction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-/** A smooth curve through keyframes, travelled at a steady speed. */
+/** A smooth curve through keyframes that reaches each of them at a set time. */
 public final class CameraPath {
 	private static final int SAMPLES_PER_SEGMENT = 64;
 	private static final double STATIONARY = 1.0E-3;
+	private static final double TURN_WEIGHT = 0.25;
 
 	private final List<Keyframe> keyframes;
-	private final Easing easing;
 	private final double[] intervals;
 	private final double[] distances;
+	private final double[] travel;
+	private final double[] times;
+	private final double[] speeds;
 
+	/** Travels at a steady speed, apart from the easing. */
 	public CameraPath(List<Keyframe> keyframes, Easing easing) {
+		this(keyframes, null, easing);
+	}
+
+	/** @param times when each keyframe is reached, from 0 to 1 and in order, or null to travel at a steady speed */
+	public CameraPath(List<Keyframe> keyframes, double[] times, Easing easing) {
 		if (keyframes.isEmpty()) {
 			throw new IllegalArgumentException("A camera path needs at least one keyframe");
 		}
 
 		this.keyframes = List.copyOf(keyframes);
-		this.easing = easing;
 		this.intervals = intervals();
 		this.distances = measure();
+		this.travel = travel();
+		this.times = times == null ? steadyTimes(easing) : times.clone();
+		this.speeds = speeds(easing);
 	}
 
 	public double length() {
 		return distances[distances.length - 1];
 	}
 
+	/** When each keyframe is reached, from 0 to 1. */
+	public double[] times() {
+		return times.clone();
+	}
+
 	/** @param progress 0 at the start of the path, 1 at the end */
 	public CameraPose poseAt(double progress) {
-		if (keyframes.size() == 1) {
+		if (keyframes.size() == 1 || progress <= times[0]) {
 			return keyframes.getFirst().pose();
 		}
 
-		double curve = toCurve(easing.apply(Mth.clamp(progress, 0, 1)));
-		int segment = Math.min((int) curve, segments() - 1);
-		double t = curve - segment;
+		if (progress >= times[segments()]) {
+			return keyframes.getLast().pose();
+		}
+
+		int segment = 0;
+
+		while (progress >= times[segment + 1]) {
+			segment++;
+		}
+
+		double t = toCurve(segment, travelled(segment, progress));
 		return new Keyframe(positionAt(segment, t), targetAt(segment, t), fovAt(segment, t)).pose();
 	}
 
@@ -63,21 +87,77 @@ public final class CameraPath {
 		return measured;
 	}
 
-	private double toCurve(double progress) {
-		if (length() < STATIONARY) {
-			return progress * segments();
+	private double lengthOf(int segment) {
+		return distances[(segment + 1) * SAMPLES_PER_SEGMENT] - distances[segment * SAMPLES_PER_SEGMENT];
+	}
+
+	/** How far it is to each keyframe. Turning counts too, so a camera that only turns gets time for it. */
+	private double[] travel() {
+		double[] travel = new double[keyframes.size()];
+
+		for (int i = 0; i < segments(); i++) {
+			double turn = keyframes.get(i).target().distanceTo(keyframes.get(i + 1).target()) * TURN_WEIGHT;
+			travel[i + 1] = travel[i] + Math.max(STATIONARY, Math.max(lengthOf(i), turn));
 		}
 
-		double distance = progress * length();
-		int found = Arrays.binarySearch(distances, distance);
+		return travel;
+	}
+
+	private double[] steadyTimes(Easing easing) {
+		double[] steady = new double[keyframes.size()];
+
+		for (int i = 1; i < steady.length; i++) {
+			steady[i] = i == segments() ? 1 : easing.undo(travel[i] / travel[segments()]);
+		}
+
+		return steady;
+	}
+
+	/** The speed at each keyframe. The harmonic mean keeps the camera from overshooting. */
+	private double[] speeds(Easing easing) {
+		double[] speeds = new double[keyframes.size()];
+
+		if (segments() == 0) {
+			return speeds;
+		}
+
+		for (int i = 1; i < segments(); i++) {
+			speeds[i] = 2 / (1 / averageSpeed(i - 1) + 1 / averageSpeed(i));
+		}
+
+		speeds[0] = easing.startsSoftly() ? 0 : averageSpeed(0);
+		speeds[segments()] = easing.stopsSoftly() ? 0 : averageSpeed(segments() - 1);
+		return speeds;
+	}
+
+	private double averageSpeed(int segment) {
+		return (travel[segment + 1] - travel[segment]) / (times[segment + 1] - times[segment]);
+	}
+
+	/** @return how much of the way to the next keyframe is done, from 0 to 1 */
+	private double travelled(int segment, double progress) {
+		double duration = times[segment + 1] - times[segment];
+		double way = travel[segment + 1] - travel[segment];
+		double t = (progress - times[segment]) / duration;
+		return Mth.clamp(hermite(t, 0, 1, speeds[segment] * duration / way, speeds[segment + 1] * duration / way), 0, 1);
+	}
+
+	private double toCurve(int segment, double travelled) {
+		if (lengthOf(segment) < STATIONARY) {
+			return travelled;
+		}
+
+		int start = segment * SAMPLES_PER_SEGMENT;
+		double distance = distances[start] + travelled * lengthOf(segment);
+		int found = Arrays.binarySearch(distances, start, start + SAMPLES_PER_SEGMENT + 1, distance);
 
 		if (found >= 0) {
-			return (double) found / SAMPLES_PER_SEGMENT;
+			return (double) (found - start) / SAMPLES_PER_SEGMENT;
 		}
 
-		int after = -found - 1;
+		int after = Math.min(-found - 1, start + SAMPLES_PER_SEGMENT);
 		double step = distances[after] - distances[after - 1];
-		return (after - 1 + (distance - distances[after - 1]) / step) / SAMPLES_PER_SEGMENT;
+		return (after - 1 - start + Math.min(1, (distance - distances[after - 1]) / step)) / SAMPLES_PER_SEGMENT;
 	}
 
 	private Vec3 positionAt(int segment, double t) {

@@ -6,6 +6,7 @@ import java.util.concurrent.locks.LockSupport;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Window;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -17,7 +18,7 @@ import net.minecraft.util.Util;
 
 import io.github.wrrfsub.onetake.camera.CameraPose;
 
-/** Runs one {@link Shoot} at a time. Everything here happens on the render thread. */
+/** Moves the camera of the game. Runs one {@link Shoot} at a time. Everything here happens on the render thread. */
 public final class Studio {
 	private static final Studio INSTANCE = new Studio();
 	private static final long SECOND = 1_000_000_000L;
@@ -33,9 +34,30 @@ public final class Studio {
 	public record Report(double slowdown, boolean terrainMissing) {
 	}
 
+	/** Has the camera while nothing is filmed, and gets to see everything that is. */
+	public interface Monitor {
+		/** Called before each frame. */
+		void beginFrame();
+
+		CameraPose pose();
+
+		boolean showsPlayer();
+
+		/** The size of the picture in pixels while nothing is filmed. */
+		int pictureWidth();
+
+		int pictureHeight();
+
+		/** Called with the finished picture of the world, before menus are drawn over it. */
+		void show(RenderTarget picture);
+	}
+
 	private final FilmClock clock = new FilmClock();
 	private volatile Progress progress = new Progress(0, 0);
 	private Take take;
+	private Monitor monitor;
+	private int windowWidth;
+	private int windowHeight;
 
 	private Studio() {
 	}
@@ -57,11 +79,11 @@ public final class Studio {
 
 		Screen screen = minecraft.gui.screen();
 
-		if (screen != null && !(screen instanceof PauseScreen)) {
+		if (screen != null && monitor == null && !(screen instanceof PauseScreen)) {
 			return CompletableFuture.failedFuture(new ShootException("The player has a menu open. Ask them to close it."));
 		}
 
-		take = new Take(shoot, new Stage(minecraft, shoot));
+		take = new Take(shoot, new Stage(minecraft, shoot, monitor != null));
 		progress = new Progress(0, shoot.capturedFrames());
 		clock.start();
 		return take.done;
@@ -73,8 +95,30 @@ public final class Studio {
 		}
 	}
 
+	/** @param monitor or null to give the camera back to the player */
+	public void setMonitor(Monitor monitor) {
+		this.monitor = monitor;
+	}
+
+	public boolean hasMonitor() {
+		return monitor != null;
+	}
+
+	public boolean hasCamera() {
+		return take != null || monitor != null;
+	}
+
 	public boolean isFilming() {
 		return take != null;
+	}
+
+	/** The size of what is being filmed. */
+	public int filmWidth() {
+		return take.shoot.width();
+	}
+
+	public int filmHeight() {
+		return take.shoot.height();
 	}
 
 	/** Frames per second the game may render at most, so it doesn't run ahead of servers that can't follow the film clock. */
@@ -87,23 +131,65 @@ public final class Studio {
 	}
 
 	public Optional<CameraPose> pose() {
-		return take == null ? Optional.empty() : Optional.of(take.frame().pose());
+		if (take != null) {
+			return Optional.of(take.frame().pose());
+		}
+
+		return Optional.ofNullable(monitor).map(Monitor::pose);
 	}
 
 	public boolean showsPlayer() {
-		return take != null && take.shoot.showPlayer();
+		return take != null ? take.shoot.showPlayer() : monitor != null && monitor.showsPlayer();
 	}
 
 	public void beginFrame() {
-		if (take == null) {
+		if (take != null) {
+			prepareTake();
+		}
+
+		if (monitor != null) {
+			monitor.beginFrame();
+		}
+	}
+
+	/** Makes the game believe that the window has the size of the picture, until {@link #endWorld}. */
+	public void beginWorld() {
+		if (!hasCamera()) {
 			return;
 		}
 
+		Window window = Minecraft.getInstance().getWindow();
+		windowWidth = window.getWidth();
+		windowHeight = window.getHeight();
+		window.setWidth(take != null ? take.shoot.width() : monitor.pictureWidth());
+		window.setHeight(take != null ? take.shoot.height() : monitor.pictureHeight());
+	}
+
+	public void endWorld() {
+		if (windowWidth > 0) {
+			Window window = Minecraft.getInstance().getWindow();
+			window.setWidth(windowWidth);
+			window.setHeight(windowHeight);
+			windowWidth = 0;
+		}
+	}
+
+	public void endFrame(RenderTarget picture) {
+		if (take != null && !take.allFilmed()) {
+			filmFrame(picture);
+		}
+
+		if (monitor != null) {
+			monitor.show(picture);
+		}
+	}
+
+	private void prepareTake() {
 		Minecraft minecraft = Minecraft.getInstance();
 
 		if (minecraft.level == null || minecraft.player == null) {
 			cancel("The world was closed while filming.");
-		} else if (minecraft.gui.screen() != null) {
+		} else if (minecraft.gui.screen() != null && monitor == null) {
 			cancel("Filming stopped because a menu was opened in the game.");
 		} else {
 			boolean worldIsLoading = take.missingChunks > 0;
@@ -117,11 +203,7 @@ public final class Studio {
 		}
 	}
 
-	public void endFrame(RenderTarget picture) {
-		if (take == null || take.allFilmed()) {
-			return;
-		}
-
+	private void filmFrame(RenderTarget picture) {
 		take.holding = take.frame().captured() && take.waitsForTerrain();
 
 		if (take.holding) {

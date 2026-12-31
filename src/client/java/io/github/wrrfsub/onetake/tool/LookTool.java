@@ -37,7 +37,7 @@ final class LookTool extends RecordTool<LookTool.Input> {
 			poses.add(view.toKeyframe("View " + (poses.size() + 1)).pose());
 		}
 
-		OptionalDouble time = Arguments.timeOfDay("time", input.time());
+		OptionalDouble time = Arguments.optional(Arguments.timeOfDay("time", input.time()));
 		boolean showPlayer = Arguments.flag(input.showPlayer(), false);
 		boolean clearWeather = Arguments.flag(input.clearWeather(), true);
 

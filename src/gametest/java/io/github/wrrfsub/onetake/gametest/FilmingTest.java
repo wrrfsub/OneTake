@@ -2,6 +2,7 @@ package io.github.wrrfsub.onetake.gametest;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
@@ -18,9 +19,12 @@ import net.minecraft.core.BlockPos;
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
+import io.github.wrrfsub.onetake.project.VideoSize;
+import io.github.wrrfsub.onetake.project.Workspace;
+import io.github.wrrfsub.onetake.tool.Jobs;
+import io.github.wrrfsub.onetake.tool.Production;
 import io.github.wrrfsub.onetake.tool.Tools;
 import io.github.wrrfsub.onetake.video.Library;
-import io.github.wrrfsub.onetake.video.Take;
 
 /** Films in a real world, the way an AI does it. */
 public final class FilmingTest implements FabricClientGameTest {
@@ -45,26 +49,29 @@ public final class FilmingTest implements FabricClientGameTest {
 		try (TestSingleplayerContext world = context.worldBuilder().create()) {
 			world.getConnection().waitForChunksRender();
 			Library library = new Library(folder);
+			Workspace workspace = new Workspace(library.projects());
+			List<McpTool> tools = Tools.create(library, workspace, new Production(library), new Jobs());
 			BlockPos player = context.computeOnClient(minecraft -> minecraft.player.blockPosition());
 			GameState before = context.computeOnClient(GameState::of);
 
-			call(context, library, "scene_info", "{}");
+			call(context, tools, "scene_info", "{}");
+			call(context, tools, "timeline", "{'width': 1280, 'height': 720}");
 			world.getServer().runCommand(String.format("fill %d %d %d %d %d %d stone_bricks hollow",
 					player.getX() + 20, player.getY(), player.getZ() + 20, player.getX() + 30, player.getY() + 9, player.getZ() + 28));
 			world.getConnection().waitForClientboundPackets();
-			check(call(context, library, "find_spots", "{}").contains("Something built, 11 x 9 blocks and 10 high, mostly stone bricks"), "the house is found");
-			call(context, library, "look", "{'views': [" + view(player, 0, 20) + ", " + view(player, 10, 40) + "]}");
+			check(call(context, tools, "find_spots", "{}").contains("Something built, 11 x 9 blocks and 10 high, mostly stone bricks"), "the house is found");
+			call(context, tools, "look", "{'views': [" + view(player, 0, 20) + ", " + view(player, 10, 40) + "]}");
 			context.runOnClient(minecraft -> minecraft.gui.setScreen(new PauseScreen(true)));
-			call(context, library, "film", "{'name': 'test', 'seconds': 2, 'width': 1280, 'height': 720, 'keyframes': ["
+			call(context, tools, "film", "{'name': 'test', 'seconds': 2, 'keyframes': ["
 					+ view(player, 0, 20) + ", " + view(player, 6, 20) + "]}");
 			check(context.computeOnClient(minecraft -> minecraft.gui.screen() instanceof PauseScreen), "the pause screen comes back");
 			context.setScreen(() -> null);
 
-			check(library.take("test").orElseThrow().equals(new Take("test", 1280, 720, 60, 120)), "the take is saved");
-			call(context, library, "make_video", "{'name': 'video-" + System.currentTimeMillis() + "', 'clips': [{'take': 'test', 'seconds': 1}]}");
+			check(library.take("test").orElseThrow().shows(workspace.project().shots().getFirst(), new VideoSize(1280, 720, 60)), "the take is saved");
+			call(context, tools, "make_video", "{'name': 'video-" + System.currentTimeMillis() + "'}");
 			check(context.computeOnClient(GameState::of).equals(before), "the game is like it was before");
 
-			refuses(context, library, "film", "{'name': 'blocked', 'seconds': 2, 'keyframes': [" + view(player, 0, -3) + "]}", "touches");
+			refuses(context, tools, "film", "{'name': 'blocked', 'seconds': 2, 'keyframes': [" + view(player, 0, -3) + "]}", "touches");
 		} catch (IOException e) {
 			throw new AssertionError(e);
 		}
@@ -75,9 +82,9 @@ public final class FilmingTest implements FabricClientGameTest {
 				+ "'target': [" + (player.getX() + side) + ".5, " + player.getY() + ", " + (player.getZ() + 30) + "]}";
 	}
 
-	private static void refuses(ClientGameTestContext context, Library library, String tool, String arguments, String reason) {
+	private static void refuses(ClientGameTestContext context, List<McpTool> tools, String tool, String arguments, String reason) {
 		try {
-			call(context, library, tool, arguments);
+			call(context, tools, tool, arguments);
 		} catch (AssertionError e) {
 			check(e.getCause() instanceof ToolException problem && problem.getMessage().contains(reason), "refused because of: " + reason);
 			return;
@@ -86,9 +93,9 @@ public final class FilmingTest implements FabricClientGameTest {
 		throw new AssertionError(tool + " should have refused " + arguments);
 	}
 
-	private static String call(ClientGameTestContext context, Library library, String name, String arguments) {
+	private static String call(ClientGameTestContext context, List<McpTool> tools, String name, String arguments) {
 		JsonObject json = JsonParser.parseString(arguments).getAsJsonObject();
-		McpTool tool = Tools.create(library).stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
+		McpTool tool = tools.stream().filter(candidate -> candidate.name().equals(name)).findFirst().orElseThrow();
 		CompletableFuture<ToolResult> result = CompletableFuture.supplyAsync(() -> {
 			try {
 				return tool.call(json);

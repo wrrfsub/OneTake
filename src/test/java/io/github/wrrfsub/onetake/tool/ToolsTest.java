@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,21 +24,23 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.wrrfsub.onetake.mcp.McpTool;
 import io.github.wrrfsub.onetake.mcp.ToolException;
+import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.video.Library;
 
 class ToolsTest {
 	@TempDir
 	private Path folder;
-	private Library library;
+	private List<McpTool> tools;
 
 	@BeforeEach
 	void open() throws IOException {
-		library = new Library(folder);
+		Library library = new Library(folder);
+		tools = Tools.create(library, new Workspace(library.projects()), new Production(library), new Jobs());
 	}
 
 	@ParameterizedTest
 	@ValueSource(classes = {SceneInfoTool.Input.class, GoToTool.Input.class, LookTool.Input.class, FilmTool.Input.class,
-			MakeVideoTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class})
+			MakeVideoTool.Input.class, TimelineTool.Input.class, ProgressTool.Input.class, FindSpotsTool.Input.class, ListenTool.Input.class})
 	void schemasDescribeTheirInput(Class<?> input) {
 		Set<String> fields = Arrays.stream(input.getRecordComponents())
 				.map(component -> snakeCase(component.getName()))
@@ -59,12 +62,15 @@ class ToolsTest {
 			"film | {'name': '../x', 'keyframes': [], 'seconds': 5} | name can only use",
 			"film | {'name': 'x', 'keyframes': [], 'seconds': 5} | keyframes needs 1 to 20",
 			"film | {'name': 'x', 'seconds': 500} | seconds has to be a number from 0.5 to 60",
-			"film | {'name': 'x', 'seconds': 5, 'width': 1921} | width has to be an even number",
+			"timeline | {'width': 1921} | width has to be an even number",
+			"timeline | {'shots': ['gate']} | no shot called gate",
+			"timeline | {'music': 'missing.mp3'} | no file called missing.mp3",
+			"film | {'name': 'x', 'seconds': 5, 'keyframes': [{'at': 2, 'position': [0, 1, 2], 'target': [0, 1, 9]}, {'position': [0, 1, 2], 'target': [0, 1, 9]}]} | Keyframe 2 at has to be a number",
 			"film | {'name': 'x', 'seconds': 5, 'speed': 2} | Unknown argument speed",
 			"film | {'name': 'x', 'seconds': 'long'} | don't match the schema",
 			"film | {'name': 'x', 'seconds': 5, 'keyframes': [{'position': [0, 1, 2], 'target': [0, 1, 2]}]} | its own position",
 			"look | {'views': [{'position': [0, 1], 'target': [0, 1, 2]}]} | View 1 position has to be [x, y, z]",
-			"make_video | {'name': 'x', 'clips': [{'take': 'missing'}]} | there is no take called missing",
+			"make_video | {'name': 'x'} | no shots on the timeline",
 			"listen | {'music': 'missing.mp3'} | no file called missing.mp3",
 			"progress | {} | Nothing was started yet",
 	})
@@ -77,15 +83,15 @@ class ToolsTest {
 
 	@Test
 	void namesAreUnique() {
-		assertEquals(8, definitions().map(definition -> definition.get("name")).distinct().count());
+		assertEquals(9, definitions().map(definition -> definition.get("name")).distinct().count());
 	}
 
 	private McpTool tool(String name) {
-		return Tools.create(library).stream().filter(tool -> tool.name().equals(name)).findFirst().orElseThrow();
+		return tools.stream().filter(tool -> tool.name().equals(name)).findFirst().orElseThrow();
 	}
 
 	private Stream<JsonObject> definitions() {
-		return Tools.create(library).stream().map(McpTool::definition);
+		return tools.stream().map(McpTool::definition);
 	}
 
 	private static Set<String> properties(JsonObject definition) {

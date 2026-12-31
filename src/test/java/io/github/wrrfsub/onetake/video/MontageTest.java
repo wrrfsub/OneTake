@@ -24,8 +24,8 @@ class MontageTest {
 	void cutsClipsMusicAndPictureToOneVideo() throws Exception {
 		Library library = new Library(folder);
 		Ffmpeg ffmpeg = Ffmpeg.find(library.programs());
-		Take red = take(library, ffmpeg, "red");
-		Take blue = take(library, ffmpeg, "blue");
+		Path red = take(library, ffmpeg, "red");
+		Path blue = take(library, ffmpeg, "blue");
 		Path logo = library.media().resolve("logo.png");
 		Path song = library.media().resolve("song.wav");
 		ffmpeg.run(List.of("-f", "lavfi", "-i", "color=white:size=100x50", "-frames:v", "1", logo.toString()));
@@ -34,9 +34,9 @@ class MontageTest {
 		Montage montage = new Montage(ffmpeg, 320, 180, 30);
 		Path video = library.videoFile("trailer");
 		double seconds = montage.make(List.of(
-				new Clip(red, 0.5, 1, 0, 0, Optional.empty()),
-				new Clip(blue, 0, 2, 0, 0.5, Optional.of(logo))),
-				library, Optional.of(new Montage.Soundtrack(song, 0, 0.5)), video, done -> { });
+				new Clip(red, 1, 0, 0, Optional.empty()),
+				new Clip(blue, 2, 0, 0.5, Optional.of(logo))),
+				Optional.of(new Montage.Soundtrack(song, 0, 0.5)), video, done -> { });
 
 		assertEquals(3, seconds, 1.0E-9);
 		BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(montage.preview(video, 0.5, 3, 2)));
@@ -50,10 +50,10 @@ class MontageTest {
 		}
 	}
 
-	private static Take take(Library library, Ffmpeg ffmpeg, String color) throws Exception {
-		Take take = new Take(color, 320, 180, 30, 60);
+	private static Path take(Library library, Ffmpeg ffmpeg, String color) throws Exception {
+		Path take = library.takeFile(color);
 		ffmpeg.run(List.of("-f", "lavfi", "-i", "color=" + color + ":size=320x180:rate=30:duration=2",
-				"-pix_fmt", "yuv420p", library.takeFile(color).toString()));
+				"-pix_fmt", "yuv420p", take.toString()));
 		return take;
 	}
 

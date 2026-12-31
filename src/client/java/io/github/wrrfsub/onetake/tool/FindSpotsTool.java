@@ -37,7 +37,7 @@ final class FindSpotsTool extends RecordTool<FindSpotsTool.Input> {
 	@Override
 	ToolResult call(Input input) throws Exception {
 		int radius = (int) Arguments.number("radius", input.radius(), 1, 16, 8);
-		OptionalDouble time = Arguments.timeOfDay("time", input.time());
+		OptionalDouble time = Arguments.optional(Arguments.timeOfDay("time", input.time()));
 		return jobs.run(() -> "looking for places to film", () -> find(radius, time));
 	}
 

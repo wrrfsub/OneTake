@@ -2,71 +2,108 @@ package io.github.wrrfsub.onetake;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
+import io.github.wrrfsub.onetake.chat.Assistant;
 import io.github.wrrfsub.onetake.mcp.McpServer;
-import io.github.wrrfsub.onetake.tool.Tools;
-import io.github.wrrfsub.onetake.video.Library;
+import io.github.wrrfsub.onetake.mcp.McpTool;
 
 /** The server for AI apps, and whether the player wants it. */
 final class Connection {
+	private static final Logger LOGGER = LoggerFactory.getLogger("onetake");
 	private static final String AUTHORIZATION = "Authorization";
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
 	private final Path settingsFile = FabricLoader.getInstance().getConfigDir().resolve("onetake.json");
-	private final Path folder = FabricLoader.getInstance().getGameDir().resolve("onetake");
+	private final List<McpTool> tools;
+	private Settings settings;
 	private McpServer server;
-	private String token;
 
-	void startIfEnabled() throws IOException {
-		Settings settings = Settings.load(settingsFile);
+	Connection(List<McpTool> tools) {
+		this.tools = tools;
+	}
 
-		if (settings.enabled()) {
-			start(settings);
+	synchronized void startIfEnabled() throws IOException {
+		if (settings().enabled()) {
+			start();
 		}
 	}
 
 	/** Starts the server, now and with every start of the game. */
-	void enable() throws IOException {
-		Settings settings = Settings.load(settingsFile).withEnabled(true);
-		start(settings);
-		settings.save(settingsFile);
+	synchronized void enable() throws IOException {
+		start();
+		save(settings().withEnabled(true));
 	}
 
-	void disable() throws IOException {
+	synchronized void disable() throws IOException {
 		stop();
-		Settings.load(settingsFile).withEnabled(false).save(settingsFile);
+		save(settings().withEnabled(false));
 	}
 
-	void stop() {
+	synchronized void stop() {
 		if (server != null) {
 			server.close();
 			server = null;
 		}
 	}
 
-	String claudeCommand() {
+	synchronized String claudeCommand() {
 		return "claude mcp add --scope user --transport http onetake " + server.url()
-				+ " --header \"" + AUTHORIZATION + ": Bearer " + token + "\"";
+				+ " --header \"" + AUTHORIZATION + ": Bearer " + settings.token() + "\"";
 	}
 
-	/** The server in the format that most AI apps have in their settings file. */
-	String appSettings() {
-		Map<String, Object> entry = Map.of("type", "http", "url", server.url(), "headers", Map.of(AUTHORIZATION, "Bearer " + token));
+	/** Starts the server until the game closes, and returns it in the format that most AI apps have in their settings. */
+	synchronized String appSettings() throws IOException {
+		start();
+		Map<String, Object> entry = Map.of("type", "http", "url", server.url(),
+				"headers", Map.of(AUTHORIZATION, "Bearer " + settings.token()));
 		return GSON.toJson(Map.of("mcpServers", Map.of("onetake", entry)));
 	}
 
-	private void start(Settings settings) throws IOException {
-		if (server != null) {
-			return;
+	/** Starts the server until the game closes, for the AI in the editor. */
+	synchronized Assistant.Server startForChat() throws IOException {
+		start();
+		return new Assistant.Server(server.url() + "?" + McpServer.CHAT, settings.token());
+	}
+
+	/** The AI app outside of the game that used the tools last. */
+	synchronized Optional<McpServer.Guest> guest() {
+		return server == null ? Optional.empty() : server.guest();
+	}
+
+	synchronized Settings settings() throws IOException {
+		if (settings == null) {
+			settings = Settings.load(settingsFile);
 		}
 
-		String version = FabricLoader.getInstance().getModContainer("onetake").orElseThrow().getMetadata().getVersion().getFriendlyString();
-		server = new McpServer(settings.port(), settings.token(), Tools.create(new Library(folder)), version, Resources.read("instructions.md"));
-		token = settings.token();
+		return settings;
+	}
+
+	synchronized void rememberAssistant(String assistant, String model) {
+		try {
+			save(settings().withAssistant(assistant, model));
+		} catch (IOException e) {
+			LOGGER.warn("OneTake can't remember the chosen AI", e);
+		}
+	}
+
+	private void start() throws IOException {
+		if (server == null) {
+			String version = FabricLoader.getInstance().getModContainer("onetake").orElseThrow().getMetadata().getVersion().getFriendlyString();
+			server = new McpServer(settings().port(), settings().token(), tools, version, Resources.read("instructions.md"));
+		}
+	}
+
+	private void save(Settings changed) throws IOException {
+		changed.save(settingsFile);
+		settings = changed;
 	}
 }

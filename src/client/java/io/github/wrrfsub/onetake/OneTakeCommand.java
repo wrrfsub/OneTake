@@ -17,20 +17,23 @@ final class OneTakeCommand {
 	private OneTakeCommand() {
 	}
 
-	static void register(CommandDispatcher<FabricClientCommandSource> dispatcher, Connection connection) {
+	static void register(CommandDispatcher<FabricClientCommandSource> dispatcher, Connection connection, Runnable openEditor) {
 		dispatcher.register(ClientCommands.literal("onetake")
-				.executes(context -> execute(context.getSource(), source -> connect(source, connection)))
+				.executes(context -> execute(context.getSource(), source -> openEditor.run()))
+				.then(ClientCommands.literal("connect")
+						.executes(context -> execute(context.getSource(), source -> connect(source, connection))))
 				.then(ClientCommands.literal("off")
 						.executes(context -> execute(context.getSource(), source -> disconnect(source, connection)))));
 	}
 
 	private static void connect(FabricClientCommandSource source, Connection connection) throws IOException {
 		connection.enable();
+		String settings = connection.appSettings();
 		source.getClient().keyboardHandler.setClipboard(connection.claudeCommand());
 		source.sendFeedback(Component.translatable("onetake.command.copied"));
 		source.sendFeedback(Component.translatable("onetake.command.other_apps").withStyle(style -> style
 				.withUnderlined(true)
-				.withClickEvent(new ClickEvent.CopyToClipboard(connection.appSettings()))));
+				.withClickEvent(new ClickEvent.CopyToClipboard(settings))));
 	}
 
 	private static void disconnect(FabricClientCommandSource source, Connection connection) throws IOException {

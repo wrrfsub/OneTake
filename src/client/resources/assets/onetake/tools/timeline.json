@@ -1,0 +1,64 @@
+{
+	"name": "timeline",
+	"title": "Show or change the timeline",
+	"description": "Shows the shots of the video with their keyframes, the music, and what the player is looking at in the editor. The player sees and changes the same timeline, so check it before you change something. Can also set the order, the music, the fades and the size.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"shots": {
+				"type": "array",
+				"maxItems": 60,
+				"items": {
+					"type": "string"
+				},
+				"description": "Names of the shots in their new order. Shots that aren't in the list are removed."
+			},
+			"music": {
+				"type": "string",
+				"description": "A music file from the media folder, or empty text for no music. Fades out together with the picture."
+			},
+			"music_start": {
+				"type": "number",
+				"minimum": 0,
+				"description": "Where in the music the video starts, in seconds. 0 at first."
+			},
+			"fade_in": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 10,
+				"description": "Seconds to fade in from black. 0 at first."
+			},
+			"fade_out": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 10,
+				"description": "Seconds to fade out to black. 1 at first."
+			},
+			"width": {
+				"type": "number",
+				"minimum": 320,
+				"maximum": 3840,
+				"description": "1920 at first. Has to be even. Set the size before you film, because a new size means filming everything again."
+			},
+			"height": {
+				"type": "number",
+				"minimum": 320,
+				"maximum": 3840,
+				"description": "1080 at first. Has to be even."
+			},
+			"fps": {
+				"type": "number",
+				"minimum": 24,
+				"maximum": 60,
+				"description": "60 at first."
+			}
+		},
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": false,
+		"destructiveHint": false,
+		"idempotentHint": true,
+		"openWorldHint": false
+	}
+}

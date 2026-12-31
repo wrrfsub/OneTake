@@ -88,6 +88,14 @@ public final class Ffmpeg {
 		run(program, arguments);
 	}
 
+	/** Starts to decode the sound of a file to 16 bit stereo samples. */
+	public Process play(Path file, double start, int sampleRate) throws IOException {
+		return new ProcessBuilder(command(program, List.of("-ss", String.valueOf(start), "-i", file.toString(),
+				"-vn", "-ac", "2", "-ar", String.valueOf(sampleRate), "-f", "s16le", "-")))
+				.redirectError(ProcessBuilder.Redirect.DISCARD)
+				.start();
+	}
+
 	/** Runs ffmpeg and returns what it writes to its output. */
 	byte[] read(List<String> arguments) throws IOException, InterruptedException {
 		Process process = new ProcessBuilder(command(program, arguments)).redirectError(ProcessBuilder.Redirect.DISCARD).start();

@@ -10,12 +10,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-import com.google.gson.Gson;
+import io.github.wrrfsub.onetake.project.Json;
 
 /** The folder with everything OneTake reads and writes. Names from the AI can't lead out of it. */
 public final class Library {
 	private static final Pattern NAME = Pattern.compile("[a-z0-9_-]{1,40}");
-	private static final Gson GSON = new Gson();
 
 	private final Path root;
 
@@ -31,6 +30,10 @@ public final class Library {
 		return name != null && NAME.matcher(name).matches();
 	}
 
+	public Path root() {
+		return root;
+	}
+
 	public Path programs() {
 		return root.resolve("bin");
 	}
@@ -38,6 +41,11 @@ public final class Library {
 	/** Where the player puts music and pictures for videos. */
 	public Path media() {
 		return root.resolve("media");
+	}
+
+	/** Where the projects are saved, one for each world. */
+	public Path projects() {
+		return root.resolve("projects");
 	}
 
 	public Path log() {
@@ -53,7 +61,7 @@ public final class Library {
 	}
 
 	public void save(Take take) throws IOException {
-		Files.writeString(infoFile(take.name()), GSON.toJson(take));
+		Files.writeString(infoFile(take.shot().name()), Json.GSON.toJson(take));
 	}
 
 	public Optional<Take> take(String name) throws IOException {
@@ -63,17 +71,8 @@ public final class Library {
 			return Optional.empty();
 		}
 
-		return Optional.of(GSON.fromJson(Files.readString(info), Take.class));
-	}
-
-	public List<Take> allTakes() throws IOException {
-		List<Take> takes = new ArrayList<>();
-
-		for (String file : list(takes(), "*.json")) {
-			take(file.substring(0, file.length() - ".json".length())).ifPresent(takes::add);
-		}
-
-		return takes;
+		Take take = Json.GSON.fromJson(Files.readString(info), Take.class);
+		return Optional.ofNullable(take).filter(saved -> saved.shot() != null && saved.size() != null);
 	}
 
 	public List<String> allMedia() throws IOException {
@@ -88,7 +87,7 @@ public final class Library {
 		return root.resolve("takes");
 	}
 
-	private Path videos() {
+	public Path videos() {
 		return root.resolve("videos");
 	}
 

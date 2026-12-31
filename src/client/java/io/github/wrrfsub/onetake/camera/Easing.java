@@ -26,5 +26,33 @@ public enum Easing {
 		}
 	};
 
+	private static final int PRECISION = 40;
+
 	abstract double apply(double t);
+
+	public boolean startsSoftly() {
+		return this == IN || this == BOTH;
+	}
+
+	public boolean stopsSoftly() {
+		return this == OUT || this == BOTH;
+	}
+
+	/** @return the t that {@link #apply} turns into the given value */
+	double undo(double value) {
+		double low = 0;
+		double high = 1;
+
+		for (int i = 0; i < PRECISION; i++) {
+			double middle = (low + high) / 2;
+
+			if (apply(middle) < value) {
+				low = middle;
+			} else {
+				high = middle;
+			}
+		}
+
+		return (low + high) / 2;
+	}
 }

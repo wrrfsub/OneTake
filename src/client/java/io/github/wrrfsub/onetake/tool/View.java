@@ -7,8 +7,12 @@ import net.minecraft.world.phys.Vec3;
 import io.github.wrrfsub.onetake.camera.Keyframe;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 
-/** A camera view as the AI describes it. */
-record View(List<Double> position, List<Double> target, Double fov) {
+/**
+ * A camera view as the AI describes it.
+ *
+ * @param at when the camera gets there, for views on a path
+ */
+record View(Double at, List<Double> position, List<Double> target, Double fov) {
 	private static final double DEFAULT_FOV = 60;
 
 	Keyframe toKeyframe(String name) {

@@ -10,6 +10,7 @@ import java.util.OptionalDouble;
 import net.minecraft.world.phys.Vec3;
 
 import io.github.wrrfsub.onetake.mcp.ToolException;
+import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.video.Library;
 
 /** Checks for arguments that come from the AI. */
@@ -82,8 +83,27 @@ final class Arguments {
 		return library.mediaFile(name).orElseThrow(() -> new ToolException("There is no file called " + name + " in " + library.media() + "."));
 	}
 
-	static OptionalDouble timeOfDay(String name, Double value) {
-		return value == null ? OptionalDouble.empty() : OptionalDouble.of(number(name, value, 0, 24_000));
+	static Double timeOfDay(String name, Double value) {
+		return value == null ? null : Double.valueOf(number(name, value, 0, 24_000));
+	}
+
+	static OptionalDouble optional(Double value) {
+		return value == null ? OptionalDouble.empty() : OptionalDouble.of(value);
+	}
+
+	static VideoSize size(Double width, Double height, Double fps, VideoSize fallback) {
+		return new VideoSize(
+				even("width", number("width", width, 320, 3840, fallback.width())),
+				even("height", number("height", height, 320, 3840, fallback.height())),
+				(int) number("fps", fps, 24, 60, fallback.fps()));
+	}
+
+	private static int even(String name, double value) {
+		if (value % 2 != 0) {
+			throw new ToolException(name + " has to be an even number.");
+		}
+
+		return (int) value;
 	}
 
 	static boolean flag(Boolean value, boolean fallback) {

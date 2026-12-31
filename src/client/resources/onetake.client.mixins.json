@@ -5,11 +5,13 @@
 	"client": [
 		"CameraMixin",
 		"ClientClockManagerMixin",
+		"DebugRendererMixin",
+		"FontAccessor",
 		"FramerateLimitTrackerMixin",
 		"GameRendererMixin",
+		"HudMixin",
 		"IrisTimerMixin",
-		"MinecraftMixin",
-		"WindowInvoker"
+		"MinecraftMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

@@ -63,6 +63,18 @@ final class McpProtocol {
 		this.instructions = instructions;
 	}
 
+	/** @return how the AI app calls itself, or null if the message doesn't say it */
+	static String clientName(JsonElement body) {
+		if (!(body instanceof JsonObject message)) {
+			return null;
+		}
+
+		JsonObject params = object(message, "params");
+		JsonObject client = params.has("clientInfo") ? object(params, "clientInfo") : object(object(params, "_meta"), META + "clientInfo");
+		JsonElement name = client.has("title") ? client.get("title") : client.get("name");
+		return isString(name) ? name.getAsString() : null;
+	}
+
 	Response handle(Request request) {
 		if (!(request.body() instanceof JsonObject message) || !isString(message.get("method"))) {
 			return new Response(400, error(JsonNull.INSTANCE, INVALID_REQUEST, "Expected a single JSON-RPC message", null));

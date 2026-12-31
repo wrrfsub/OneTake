@@ -4,7 +4,6 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
-import java.util.StringJoiner;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -16,7 +15,6 @@ import io.github.wrrfsub.onetake.scene.Creatures;
 import io.github.wrrfsub.onetake.scene.WorldMap;
 import io.github.wrrfsub.onetake.video.ContactSheet;
 import io.github.wrrfsub.onetake.video.Library;
-import io.github.wrrfsub.onetake.video.Take;
 
 final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 	private static final double DEFAULT_RADIUS = 8;
@@ -76,17 +74,7 @@ final class SceneInfoTool extends RecordTool<SceneInfoTool.Input> {
 	}
 
 	private String files() throws IOException {
-		StringJoiner takes = new StringJoiner(", ");
-
-		for (Take take : library.allTakes()) {
-			takes.add(String.format(Locale.ROOT, "%s (%.1f s)", take.name(), take.seconds()));
-		}
-
-		return "Takes: " + orNone(takes.toString())
-				+ "\nMusic and pictures in " + library.media() + ": " + orNone(String.join(", ", library.allMedia()));
-	}
-
-	private static String orNone(String list) {
-		return list.isEmpty() ? "none" : list;
+		List<String> media = library.allMedia();
+		return "Music and pictures in " + library.media() + ": " + (media.isEmpty() ? "none" : String.join(", ", media));
 	}
 }

@@ -15,9 +15,11 @@ import java.util.OptionalDouble;
  * @param beat seconds between two beats, or empty without a steady beat
  * @param firstBeat when the first beat is, in seconds
  * @param loudness from 0 to 9, one for every {@value #LOUDNESS_STEP} seconds
+ * @param wave the same, but one for every {@value #WAVE_STEP} seconds
  */
-public record Music(double seconds, OptionalDouble beat, double firstBeat, List<Integer> loudness) {
+public record Music(double seconds, OptionalDouble beat, double firstBeat, List<Integer> loudness, List<Integer> wave) {
 	public static final int LOUDNESS_STEP = 2;
+	public static final double WAVE_STEP = 0.1;
 
 	private static final int SAMPLE_RATE = 11_025;
 	private static final int HOP = 128;
@@ -55,7 +57,8 @@ public record Music(double seconds, OptionalDouble beat, double firstBeat, List<
 
 		Rhythm rhythm = rhythm(attacks(bass, rest));
 		OptionalDouble beat = rhythm.strength() > STEADY ? OptionalDouble.of(rhythm.beat()) : OptionalDouble.empty();
-		return new Music((double) sound.remaining() / SAMPLE_RATE, beat, rhythm.firstBeat(), loudness(bass, rest));
+		return new Music((double) sound.remaining() / SAMPLE_RATE, beat, rhythm.firstBeat(),
+				loudness(bass, rest, LOUDNESS_STEP), loudness(bass, rest, WAVE_STEP));
 	}
 
 	/** How much louder every moment is than the one before. */
@@ -118,12 +121,12 @@ public record Music(double seconds, OptionalDouble beat, double firstBeat, List<
 		return sum / Math.max(1, beats);
 	}
 
-	private static List<Integer> loudness(double[] bass, double[] rest) {
-		int hopsPerStep = (int) Math.round(LOUDNESS_STEP / STEP);
-		double[] levels = new double[Math.max(1, Math.round((float) bass.length / hopsPerStep))];
+	private static List<Integer> loudness(double[] bass, double[] rest, double step) {
+		double hopsPerStep = step / STEP;
+		double[] levels = new double[Math.max(1, (int) Math.round(bass.length / hopsPerStep))];
 
 		for (int i = 0; i < bass.length; i++) {
-			levels[Math.min(i / hopsPerStep, levels.length - 1)] += bass[i] + rest[i];
+			levels[Math.min((int) (i / hopsPerStep), levels.length - 1)] += bass[i] + rest[i];
 		}
 
 		double loudest = Math.max(SILENCE, Arrays.stream(levels).max().orElse(0));

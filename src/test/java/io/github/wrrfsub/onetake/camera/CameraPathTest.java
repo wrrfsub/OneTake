@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import net.minecraft.world.phys.Vec3;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,49 @@ class CameraPathTest {
 		assertEquals(0, path.poseAt(0).yaw(), 1.0E-3);
 		assertEquals(45, path.poseAt(0.5).yaw(), 1.0E-3);
 		assertEquals(90, path.poseAt(1).yaw(), 1.0E-3);
+	}
+
+	@Test
+	void reachesKeyframesAtTheirTimes() {
+		List<Keyframe> keyframes = Stream.of(new Vec3(0, 70, 5), new Vec3(3, 70, 5), new Vec3(40, 72, 5), new Vec3(41, 72, 5))
+				.map(position -> new Keyframe(position, TARGET, 60)).toList();
+		double[] times = {0.1, 0.5, 0.6, 0.9};
+
+		for (Easing easing : Easing.values()) {
+			CameraPath path = new CameraPath(keyframes, times, easing);
+
+			for (int i = 0; i < times.length; i++) {
+				assertClose(keyframes.get(i).position(), path.poseAt(times[i]).position());
+			}
+
+			assertClose(keyframes.getFirst().position(), path.poseAt(0).position());
+			assertClose(keyframes.getLast().position(), path.poseAt(1).position());
+		}
+	}
+
+	@Test
+	void neverJumpsBetweenKeyframesWithSetTimes() {
+		CameraPath path = new CameraPath(Stream.of(new Vec3(0, 70, 5), new Vec3(3, 70, 5), new Vec3(40, 72, 5), new Vec3(41, 72, 5))
+				.map(position -> new Keyframe(position, TARGET, 60)).toList(), new double[] {0, 0.45, 0.7, 1}, Easing.BOTH);
+		double before = 0;
+
+		for (int i = 0; i < 1000; i++) {
+			double step = path.poseAt(i / 1000.0).position().distanceTo(path.poseAt((i + 1) / 1000.0).position());
+			assertTrue(Math.abs(step - before) < 0.02, "the speed jumps at step " + i);
+			before = step;
+		}
+	}
+
+	@Test
+	void easingStartsAndStopsSoftly() {
+		CameraPath path = new CameraPath(Stream.of(new Vec3(0, 70, 5), new Vec3(20, 70, 5), new Vec3(40, 70, 5))
+				.map(position -> new Keyframe(position, TARGET, 60)).toList(), Easing.BOTH);
+		double start = path.poseAt(0).position().distanceTo(path.poseAt(0.01).position());
+		double middle = path.poseAt(0.5).position().distanceTo(path.poseAt(0.51).position());
+		double end = path.poseAt(0.99).position().distanceTo(path.poseAt(1).position());
+
+		assertTrue(start < middle / 5 && end < middle / 5, start + ", " + middle + ", " + end);
+		assertEquals(20, path.poseAt(0.5).position().x, 1.0E-3);
 	}
 
 	@ParameterizedTest

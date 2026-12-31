@@ -1,5 +1,6 @@
 package io.github.wrrfsub.onetake.tool;
 
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -13,7 +14,7 @@ import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
 
 /** Runs long work one at a time. AI apps give up on slow answers, so they ask again for work that isn't done in time. */
-final class Jobs {
+public final class Jobs {
 	private static final long PATIENCE_SECONDS = 45;
 
 	private record Job(Supplier<String> progress, Future<ToolResult> result) {
@@ -27,8 +28,18 @@ final class Jobs {
 		return await(start(progress, work));
 	}
 
+	/** What is being done right now, or empty if nothing is. */
+	public synchronized Optional<String> status() {
+		return current == null || current.result.isDone() ? Optional.empty() : Optional.of(current.progress.get());
+	}
+
 	ToolResult await() throws Exception {
 		return await(running());
+	}
+
+	/** Starts work that the player asked for. */
+	public Future<ToolResult> submit(Supplier<String> progress, Callable<ToolResult> work) {
+		return start(progress, work).result;
 	}
 
 	private synchronized Job start(Supplier<String> progress, Callable<ToolResult> work) {

@@ -1,20 +1,31 @@
 {
 	"name": "film",
 	"title": "Film a shot",
-	"description": "Films one shot with a camera that flies smoothly through the keyframes at a steady speed. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. Filming again with the same name replaces the take.",
+	"description": "Puts a shot on the timeline and films it, with a camera that flies smoothly through the keyframes. First checks for blocks in the way, places that aren't loaded and moves that are too fast, and films nothing if it finds any. Returns pictures from the take and problems like jumps. The same name replaces the shot.",
 	"inputSchema": {
 		"type": "object",
 		"properties": {
 			"name": {
 				"type": "string",
 				"pattern": "^[a-z0-9_-]{1,40}$",
-				"description": "Name of the take."
+				"description": "Name of the shot."
+			},
+			"place": {
+				"type": "integer",
+				"minimum": 1,
+				"maximum": 60,
+				"description": "Place on the timeline, 1 is the first. Default: where the shot already is, or the end."
 			},
 			"keyframes": {
 				"type": "array",
 				"items": {
 					"type": "object",
 					"properties": {
+						"at": {
+							"type": "number",
+							"minimum": 0,
+							"description": "Seconds after the start of the shot when the camera gets here. Give it for every keyframe or for none. Without it the camera moves at a steady speed."
+						},
 						"position": {
 							"type": "array",
 							"items": {
@@ -54,7 +65,7 @@
 				"type": "number",
 				"minimum": 0.5,
 				"maximum": 60,
-				"description": "Length of the shot. Film about a second more than you need."
+				"description": "Length of the shot in the video."
 			},
 			"easing": {
 				"type": "string",
@@ -86,23 +97,9 @@
 				"type": "boolean",
 				"description": "Show the player, who stands where they are in the world. Default false."
 			},
-			"width": {
-				"type": "number",
-				"minimum": 320,
-				"maximum": 3840,
-				"description": "Default 1920. Has to be even."
-			},
-			"height": {
-				"type": "number",
-				"minimum": 320,
-				"maximum": 3840,
-				"description": "Default 1080. Has to be even."
-			},
-			"fps": {
-				"type": "number",
-				"minimum": 24,
-				"maximum": 60,
-				"description": "Default 60."
+			"picture": {
+				"type": "string",
+				"description": "A picture file from the media folder that fades in over the middle of this shot, like a logo with a transparent background."
 			},
 			"force": {
 				"type": "boolean",
