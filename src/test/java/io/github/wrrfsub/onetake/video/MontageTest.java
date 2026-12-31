@@ -36,7 +36,7 @@ class MontageTest {
 		double seconds = montage.make(List.of(
 				new Clip(red, 0.5, 1, 0, 0, Optional.empty()),
 				new Clip(blue, 0, 2, 0, 0.5, Optional.of(logo))),
-				library, Optional.of(new Montage.Music(song, 0, 0.5)), video, done -> { });
+				library, Optional.of(new Montage.Soundtrack(song, 0, 0.5)), video, done -> { });
 
 		assertEquals(3, seconds, 1.0E-9);
 		BufferedImage sheet = ImageIO.read(new ByteArrayInputStream(montage.preview(video, 0.5, 3, 2)));

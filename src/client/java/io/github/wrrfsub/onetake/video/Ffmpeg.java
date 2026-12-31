@@ -88,6 +88,24 @@ public final class Ffmpeg {
 		run(program, arguments);
 	}
 
+	/** Runs ffmpeg and returns what it writes to its output. */
+	byte[] read(List<String> arguments) throws IOException, InterruptedException {
+		Process process = new ProcessBuilder(command(program, arguments)).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+
+		try (InputStream output = process.getInputStream()) {
+			process.getOutputStream().close();
+			byte[] bytes = output.readAllBytes();
+
+			if (process.waitFor() != 0) {
+				throw new IOException("ffmpeg can't read this file");
+			}
+
+			return bytes;
+		} finally {
+			process.destroy();
+		}
+	}
+
 	static String lastLines(String log) {
 		List<String> lines = log.strip().lines().toList();
 		return String.join("\n", lines.subList(Math.max(0, lines.size() - ERROR_LINES), lines.size()));

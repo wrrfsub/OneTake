@@ -51,8 +51,8 @@ final class MakeVideoTool extends RecordTool<MakeVideoTool.Input> {
 		List<Clip> clips = clips(input);
 		Take first = clips.getFirst().take();
 		VideoSize size = VideoSize.of(input.width(), input.height(), input.fps(), new VideoSize(first.width(), first.height(), first.fps()));
-		Optional<Montage.Music> music = input.music() == null ? Optional.empty() : Optional.of(new Montage.Music(
-				media(input.music()),
+		Optional<Montage.Soundtrack> music = input.music() == null ? Optional.empty() : Optional.of(new Montage.Soundtrack(
+				Arguments.media(library, input.music()),
 				Arguments.number("music_start", input.musicStart(), 0, 36_000, 0),
 				clips.getLast().fadeOut()));
 
@@ -78,7 +78,7 @@ final class MakeVideoTool extends RecordTool<MakeVideoTool.Input> {
 				.orElseThrow(() -> new ToolException(name + ": there is no take called " + input.take() + "."));
 		double start = Arguments.number(name + " start", input.start(), 0, take.seconds() - SHORTEST_CLIP, 0);
 		double seconds = Arguments.number(name + " seconds", input.seconds(), SHORTEST_CLIP, take.seconds() - start, take.seconds() - start);
-		Optional<Path> picture = input.picture() == null ? Optional.empty() : Optional.of(media(input.picture()));
+		Optional<Path> picture = input.picture() == null ? Optional.empty() : Optional.of(Arguments.media(library, input.picture()));
 
 		if (fadeIn + fadeOut > seconds) {
 			throw new ToolException(name + " is shorter than its fades. Use shorter fades.");
@@ -87,11 +87,7 @@ final class MakeVideoTool extends RecordTool<MakeVideoTool.Input> {
 		return new Clip(take, start, seconds, fadeIn, fadeOut, picture);
 	}
 
-	private Path media(String name) throws IOException {
-		return library.mediaFile(name).orElseThrow(() -> new ToolException("There is no file called " + name + " in " + library.media() + "."));
-	}
-
-	private ToolResult make(List<Clip> clips, VideoSize size, Optional<Montage.Music> music, Path output, AtomicInteger done) throws Exception {
+	private ToolResult make(List<Clip> clips, VideoSize size, Optional<Montage.Soundtrack> music, Path output, AtomicInteger done) throws Exception {
 		Montage montage = new Montage(Ffmpeg.find(library.programs()), size.width(), size.height(), size.fps());
 		double seconds = montage.make(clips, library, music, output, done::set);
 		double step = seconds / (PICTURES_PER_ROW * PICTURE_ROWS);

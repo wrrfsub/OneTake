@@ -1,0 +1,23 @@
+{
+	"name": "listen",
+	"title": "Listen to music",
+	"description": "Tells the length of a music file, when its beats are and where it gets louder or quieter, so the cuts can follow the music.",
+	"inputSchema": {
+		"type": "object",
+		"properties": {
+			"music": {
+				"type": "string",
+				"description": "A music file from the media folder."
+			}
+		},
+		"required": [
+			"music"
+		],
+		"additionalProperties": false
+	},
+	"annotations": {
+		"readOnlyHint": true,
+		"destructiveHint": false,
+		"openWorldHint": false
+	}
+}

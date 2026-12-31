@@ -1,5 +1,7 @@
 package io.github.wrrfsub.onetake.tool;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -74,6 +76,10 @@ final class Arguments {
 		}
 
 		return value;
+	}
+
+	static Path media(Library library, String name) throws IOException {
+		return library.mediaFile(name).orElseThrow(() -> new ToolException("There is no file called " + name + " in " + library.media() + "."));
 	}
 
 	static OptionalDouble timeOfDay(String name, Double value) {
