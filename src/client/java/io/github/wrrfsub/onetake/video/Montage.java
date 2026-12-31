@@ -3,7 +3,6 @@ package io.github.wrrfsub.onetake.video;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +17,7 @@ public final class Montage {
 	private static final double PICTURE_WIDTH = 0.42;
 	private static final double PICTURE_DELAY = 0.4;
 	private static final double PICTURE_FADE = 0.6;
+	private static final int PREVIEW_WIDTH = 400;
 
 	/** @param start where in the file the music starts, in seconds */
 	public record Music(Path file, double start, double fadeOut) {
@@ -35,8 +35,11 @@ public final class Montage {
 		this.fps = fps;
 	}
 
-	/** @param cut told the number of clips that are done */
-	public void make(List<Clip> clips, Library library, Optional<Music> music, Path output, IntConsumer cut)
+	/**
+	 * @param cut told the number of clips that are done
+	 * @return the length of the video in seconds
+	 */
+	public double make(List<Clip> clips, Library library, Optional<Music> music, Path output, IntConsumer cut)
 			throws IOException, InterruptedException {
 		Path workspace = Files.createTempDirectory(output.getParent(), ".cutting");
 
@@ -54,9 +57,24 @@ public final class Montage {
 			Path joined = workspace.resolve("joined.mp4");
 			double seconds = clips.stream().mapToDouble(clip -> (double) frames(clip) / fps).sum();
 			ffmpeg.run(joinArguments(list, music, seconds, joined));
-			Files.move(joined, output, StandardCopyOption.REPLACE_EXISTING);
+			Files.move(joined, output);
+			return seconds;
 		} finally {
 			delete(workspace);
+		}
+	}
+
+	/** Small pictures from the whole video in one JPEG, one every few seconds. */
+	public byte[] preview(Path video, double step, int columns, int rows) throws IOException, InterruptedException {
+		Path picture = Files.createTempFile(video.getParent(), ".preview", ".jpg");
+
+		try {
+			String filter = String.format(Locale.ROOT, "fps=%.6f:start_time=0:round=down,scale=%d:-2,tile=%dx%d:padding=4",
+					1 / step, PREVIEW_WIDTH, columns, rows);
+			ffmpeg.run(List.of("-i", video.toString(), "-vf", filter, "-frames:v", "1", "-q:v", "4", picture.toString()));
+			return Files.readAllBytes(picture);
+		} finally {
+			Files.delete(picture);
 		}
 	}
 

@@ -34,6 +34,8 @@ public final class Ffmpeg {
 	private record Encoder(List<String> raw, List<String> finished) {
 	}
 
+	private static Ffmpeg found;
+
 	private final String program;
 	private final Encoder encoder;
 
@@ -42,8 +44,16 @@ public final class Ffmpeg {
 		this.encoder = encoder;
 	}
 
-	/** Prefers the ffmpeg in the given folder to the one that is installed. */
-	public static Ffmpeg find(Path folder) throws IOException, InterruptedException {
+	/** Prefers the ffmpeg in the given folder to the one that is installed. Only searches until it finds one. */
+	public static synchronized Ffmpeg find(Path folder) throws IOException {
+		if (found == null) {
+			found = search(folder);
+		}
+
+		return found;
+	}
+
+	private static Ffmpeg search(Path folder) throws IOException {
 		boolean windows = System.getProperty("os.name").toLowerCase(Locale.ROOT).startsWith("windows");
 		String bundled = folder.resolve(windows ? "ffmpeg.exe" : "ffmpeg").toString();
 		String program = Stream.of(bundled, "ffmpeg").filter(Ffmpeg::starts).findFirst().orElseThrow(() -> new IOException(
