@@ -135,7 +135,13 @@ public final class Editor {
 		playing = false;
 		browsing = ReplayWorld.current().isPresent();
 		isNew = true;
-		ai.startOver();
+		notice = Component.empty();
+
+		// An AI that opens a replay goes on working in it.
+		if (!browsing || !ai.current().isBusy()) {
+			ai.startOver();
+		}
+
 		recorder = null;
 		rolesOfFirstShot = List.of();
 	}

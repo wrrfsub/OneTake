@@ -257,15 +257,25 @@ public final class Studio {
 		try {
 			take.shoot.sink().accept(image);
 		} catch (Exception e) {
-			finish(e);
+			finishLater(e);
 			return;
 		}
 
 		progress = new Progress(progress.filmed() + 1, progress.total());
 
 		if (progress.filmed() == progress.total()) {
-			finish(null);
+			finishLater(null);
 		}
+	}
+
+	/** Pictures arrive while the game draws, and going back in a replay would exchange the world it's drawing. */
+	private void finishLater(Exception failure) {
+		Take finished = take;
+		Minecraft.getInstance().schedule(() -> {
+			if (take == finished) {
+				finish(failure);
+			}
+		});
 	}
 
 	private void finish(Exception failure) {

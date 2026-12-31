@@ -6,6 +6,9 @@ import java.util.Locale;
 import java.util.StringJoiner;
 import java.util.concurrent.ExecutionException;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
+
 import io.github.wrrfsub.onetake.acting.Track;
 import io.github.wrrfsub.onetake.mcp.ToolException;
 import io.github.wrrfsub.onetake.mcp.ToolResult;
@@ -50,7 +53,13 @@ final class ReplayTool extends RecordTool<ReplayTool.Input> {
 		}
 
 		try {
-			return ToolResult.text(describe(replays.open(input.open()).get().replay(), input));
+			Replay replay = replays.open(input.open()).get().replay();
+
+			while (Game.call(() -> Minecraft.getInstance().gui.screen() instanceof LevelLoadingScreen)) {
+				Thread.sleep(50);
+			}
+
+			return ToolResult.text(describe(replay, input));
 		} catch (ExecutionException e) {
 			throw new ToolException(String.valueOf(e.getCause().getMessage()) + "\n" + list());
 		}
