@@ -2,23 +2,29 @@ package io.github.wrrfsub.onetake.studio;
 
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.locks.LockSupport;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.Util;
 
 import io.github.wrrfsub.onetake.camera.CameraPose;
 
 /** Runs one {@link Shoot} at a time. Everything here happens on the render thread. */
 public final class Studio {
 	private static final Studio INSTANCE = new Studio();
-	private static final long TERRAIN_PATIENCE_NANOS = 20_000_000_000L;
-	private static final int TERRAIN_SETTLE_FRAMES = 5;
 	private static final long SECOND = 1_000_000_000L;
+	private static final long TERRAIN_PATIENCE_NANOS = 10 * SECOND;
+	private static final int TERRAIN_SETTLE_FRAMES = 5;
+	private static final long WORLD_PATIENCE_NANOS = SECOND / 2;
+	private static final long WORLD_POLL_NANOS = 100_000;
 
 	public record Progress(int filmed, int total) {
 	}
@@ -100,10 +106,11 @@ public final class Studio {
 		} else if (minecraft.gui.screen() != null) {
 			cancel("Filming stopped because a menu was opened in the game.");
 		} else {
-			boolean serverIsLoading = !Terrain.isLoaded(minecraft);
+			boolean worldIsLoading = take.missingChunks > 0;
 
-			if (!take.holding || serverIsLoading) {
+			if (!take.holding || worldIsLoading) {
 				clock.advance(SECOND / take.shoot.fps());
+				waitForWorld(minecraft);
 			}
 
 			take.stage.prepare(take.frame());
@@ -127,6 +134,17 @@ public final class Studio {
 		}
 
 		take.index++;
+	}
+
+	/** Rendering can be faster than an integrated server, and creatures would jump if it fell behind. */
+	private static void waitForWorld(Minecraft minecraft) {
+		MinecraftServer server = minecraft.getSingleplayerServer();
+		long deadline = System.nanoTime() + WORLD_PATIENCE_NANOS;
+
+		while (server != null && Util.getNanos() - server.getNextTickTime() > SECOND / SharedConstants.TICKS_PER_SECOND
+				&& System.nanoTime() < deadline) {
+			LockSupport.parkNanos(WORLD_POLL_NANOS);
+		}
 	}
 
 	private void deliver(Take filmed, NativeImage image) {
@@ -168,10 +186,13 @@ public final class Studio {
 		private final CompletableFuture<Report> done = new CompletableFuture<>();
 		private int index;
 		private boolean holding;
+		private int missingChunks;
 		private int settledFrames;
 		private final long started;
-		private long waitingSince;
+		private long lastCheck;
+		private long lastProgress;
 		private long waited;
+		private boolean gaveUp;
 
 		private Take(Shoot shoot, Stage stage) {
 			this.shoot = shoot;
@@ -189,20 +210,28 @@ public final class Studio {
 
 		private Report report() {
 			double seconds = (double) (System.nanoTime() - started - waited) / SECOND;
-			return new Report(seconds * shoot.fps() / shoot.frames().size(), waited >= TERRAIN_PATIENCE_NANOS);
+			return new Report(seconds * shoot.fps() / shoot.frames().size(), gaveUp);
 		}
 
+		/** Waits as long as new chunks keep coming, and only once if they stop coming before all are there. */
 		private boolean waitsForTerrain() {
+			Minecraft minecraft = Minecraft.getInstance();
 			long now = System.nanoTime();
+			int missingBefore = missingChunks;
+			missingChunks = Terrain.missingChunks(minecraft);
 
 			if (holding) {
-				waited += now - waitingSince;
+				waited += now - lastCheck;
 			}
 
-			waitingSince = now;
-			Minecraft minecraft = Minecraft.getInstance();
-			settledFrames = Terrain.isLoaded(minecraft) && Terrain.isBuilt(minecraft) ? settledFrames + 1 : 0;
-			return waited < TERRAIN_PATIENCE_NANOS && settledFrames < (holding ? TERRAIN_SETTLE_FRAMES : 1);
+			if (!holding || missingChunks < missingBefore) {
+				lastProgress = now;
+			}
+
+			lastCheck = now;
+			gaveUp |= now - lastProgress > TERRAIN_PATIENCE_NANOS;
+			settledFrames = missingChunks == 0 && Terrain.isBuilt(minecraft) ? settledFrames + 1 : 0;
+			return !gaveUp && settledFrames < (holding ? TERRAIN_SETTLE_FRAMES : 1);
 		}
 	}
 }

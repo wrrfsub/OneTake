@@ -1,6 +1,5 @@
 package io.github.wrrfsub.onetake.tool;
 
-import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
@@ -45,15 +44,16 @@ final class GoToTool extends RecordTool<GoToTool.Input> {
 			return eyes;
 		});
 
-		List<BufferedImage> pictures = Snapshots.take(List.of(view), OptionalDouble.empty(), false, true, WARM_UP_FRAMES);
+		Snapshots snapshots = Snapshots.take(List.of(view), OptionalDouble.empty(), false, true, WARM_UP_FRAMES);
 		Vec3 reached = Game.callWithCamera(() -> Minecraft.getInstance().player.position());
 
 		if (reached.distanceTo(position) > CLOSE_ENOUGH) {
 			throw new ToolException("The server didn't let the player go there. Ask them to fly there.");
 		}
 
-		return ToolResult.text("The player is there now and the world around is loaded. This is what they see.")
-				.withJpeg(ContactSheet.jpeg(pictures));
+		return ToolResult.text("The player is there now. "
+				+ (snapshots.terrainMissing() ? "Some of the world around didn't load, look at the map in scene_info." : "The world around is loaded.")
+				+ " This is what they see.").withJpeg(ContactSheet.jpeg(snapshots.pictures()));
 	}
 
 	private static void teleport(Minecraft minecraft, LocalPlayer player, Vec3 position) {

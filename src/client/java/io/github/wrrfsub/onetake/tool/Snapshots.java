@@ -11,19 +11,17 @@ import com.mojang.blaze3d.platform.NativeImage;
 import io.github.wrrfsub.onetake.camera.CameraPose;
 import io.github.wrrfsub.onetake.studio.Frame;
 import io.github.wrrfsub.onetake.studio.Shoot;
+import io.github.wrrfsub.onetake.studio.Studio;
 import io.github.wrrfsub.onetake.video.ContactSheet;
 
 /** Takes small pictures of the world. */
-final class Snapshots {
+record Snapshots(List<BufferedImage> pictures, boolean terrainMissing) {
 	private static final int WIDTH = 1280;
 	private static final int HEIGHT = 720;
 	private static final int FPS = 60;
 
-	private Snapshots() {
-	}
-
 	/** @param warmUp frames drawn before each picture, so the game notices what it has to load */
-	static List<BufferedImage> take(List<CameraPose> poses, OptionalDouble time, boolean showPlayer, boolean clearWeather, int warmUp)
+	static Snapshots take(List<CameraPose> poses, OptionalDouble time, boolean showPlayer, boolean clearWeather, int warmUp)
 			throws Exception {
 		List<Frame> frames = new ArrayList<>();
 
@@ -33,8 +31,8 @@ final class Snapshots {
 		}
 
 		List<BufferedImage> pictures = Collections.synchronizedList(new ArrayList<>());
-		Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, frames, image -> pictures.add(shrink(image))));
-		return pictures;
+		Studio.Report report = Game.film(new Shoot(WIDTH, HEIGHT, FPS, showPlayer, clearWeather, frames, image -> pictures.add(shrink(image))));
+		return new Snapshots(pictures, report.terrainMissing());
 	}
 
 	private static BufferedImage shrink(NativeImage image) {

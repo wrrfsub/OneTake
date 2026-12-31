@@ -9,21 +9,22 @@ final class Terrain {
 	private Terrain() {
 	}
 
-	/** Whether the server has sent every chunk the player can see. */
-	static boolean isLoaded(Minecraft minecraft) {
+	/** Chunks the player should see, but which the server hasn't sent. */
+	static int missingChunks(Minecraft minecraft) {
 		ClientChunkCache chunks = minecraft.level.getChunkSource();
 		ChunkPos center = minecraft.player.chunkPosition();
 		int distance = minecraft.options.getEffectiveRenderDistance();
+		int missing = 0;
 
 		for (int x = center.x() - distance; x <= center.x() + distance; x++) {
 			for (int z = center.z() - distance; z <= center.z() + distance; z++) {
 				if (ChunkTrackingView.isInViewDistance(center.x(), center.z(), distance, x, z) && !chunks.hasChunk(x, z)) {
-					return false;
+					missing++;
 				}
 			}
 		}
 
-		return true;
+		return missing;
 	}
 
 	/** Whether everything the camera has asked for so far is ready to be drawn. */

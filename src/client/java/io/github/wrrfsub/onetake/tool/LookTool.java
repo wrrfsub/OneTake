@@ -1,6 +1,5 @@
 package io.github.wrrfsub.onetake.tool;
 
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
@@ -43,8 +42,9 @@ final class LookTool extends RecordTool<LookTool.Input> {
 		boolean clearWeather = Arguments.flag(input.clearWeather(), true);
 
 		return jobs.run(() -> "taking pictures", () -> {
-			List<BufferedImage> pictures = Snapshots.take(poses, time, showPlayer, clearWeather, WARM_UP_FRAMES);
-			return ToolResult.text(describe(poses)).withJpeg(ContactSheet.jpeg(pictures));
+			Snapshots snapshots = Snapshots.take(poses, time, showPlayer, clearWeather, WARM_UP_FRAMES);
+			return ToolResult.text(describe(poses) + (snapshots.terrainMissing() ? "\nSome of the world didn't load in time and may be missing." : ""))
+					.withJpeg(ContactSheet.jpeg(snapshots.pictures()));
 		});
 	}
 
