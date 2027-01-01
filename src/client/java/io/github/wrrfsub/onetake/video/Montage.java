@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 
@@ -15,6 +16,7 @@ import io.github.wrrfsub.onetake.project.Fade;
 import io.github.wrrfsub.onetake.project.Look;
 import io.github.wrrfsub.onetake.project.Sound;
 import io.github.wrrfsub.onetake.project.Text;
+import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.sound.Mix;
 import io.github.wrrfsub.onetake.sound.Stinger;
 
@@ -28,8 +30,11 @@ public final class Montage {
 	private static final int LOOK_STEPS = 33;
 	private static final double MUSIC_UNDER_SOUNDS = 0.8;
 
-	/** @param start where in the file the music starts, in seconds */
-	public record Soundtrack(Path file, double start, double fadeOut) {
+	/**
+	 * @param start where in the file the music starts, in seconds
+	 * @param volume 1 is as loud as the file
+	 */
+	public record Soundtrack(Path file, double start, double fadeOut, double volume) {
 	}
 
 	private final Ffmpeg ffmpeg;
@@ -74,7 +79,14 @@ public final class Montage {
 					Files.writeString(workspace.resolve(LOOK_FILE), table(clip.look()));
 				}
 
-				ffmpeg.run(cutArguments(clip, card, clipFrames, workspace.resolve(part)), workspace);
+				Optional<Path> before = Optional.empty();
+
+				if (i > 0 && clip.transition() == Transition.DISSOLVE) {
+					before = Optional.of(workspace.resolve("before.png"));
+					ffmpeg.run(List.of("-sseof", "-0.5", "-i", workspace.resolve(i - 1 + ".mp4").toString(), "-update", "1", before.get().toString()));
+				}
+
+				ffmpeg.run(cutArguments(clip, card, before, clipFrames, workspace.resolve(part)), workspace);
 				parts.add("file '" + part + "'");
 				cut.accept(i + 1);
 			}
@@ -97,17 +109,19 @@ public final class Montage {
 		return ffmpeg.read(List.of("-i", video.toString(), "-vf", filter, "-frames:v", "1", "-q:v", "4", "-f", "mjpeg", "-"));
 	}
 
-	private List<String> cutArguments(Clip clip, Optional<Path> card, int frames, Path output) {
+	/** @param before the last picture of the clip before, if this one starts with it */
+	private List<String> cutArguments(Clip clip, Optional<Path> card, Optional<Path> before, int frames, Path output) {
 		List<String> arguments = new ArrayList<>(List.of("-i", clip.take().toString()));
-		card.ifPresent(picture -> arguments.addAll(List.of("-loop", "1", "-framerate", String.valueOf(fps), "-i", picture.toString())));
-		arguments.addAll(List.of("-filter_complex", filter(clip, (double) frames / fps), "-map", "[out]", "-frames:v", String.valueOf(frames)));
+		Stream.of(card, before).flatMap(Optional::stream)
+				.forEach(picture -> arguments.addAll(List.of("-loop", "1", "-framerate", String.valueOf(fps), "-i", picture.toString())));
+		arguments.addAll(List.of("-filter_complex", filter(clip, before.isPresent(), (double) frames / fps), "-map", "[out]", "-frames:v", String.valueOf(frames)));
 		arguments.addAll(ffmpeg.finishedOptions());
 		arguments.addAll(Color.TAGS);
 		arguments.addAll(List.of("-video_track_timescale", String.valueOf(fps * 1000), output.toString()));
 		return arguments;
 	}
 
-	private String filter(Clip clip, double length) {
+	private String filter(Clip clip, boolean dissolves, double length) {
 		StringBuilder filter = new StringBuilder(String.format(Locale.ROOT,
 				"[0:v]fps=%d,scale=%d:%d:force_original_aspect_ratio=increase:flags=lanczos,crop=%d:%d,setsar=1",
 				fps, width, height, width, height));
@@ -116,24 +130,44 @@ public final class Montage {
 			filter.append(",lut3d=").append(LOOK_FILE).append(",scale=out_color_matrix=bt709:out_range=tv");
 		}
 
+		filter.append(zoom(clip, length));
+
 		if (clip.card().isPresent()) {
-			Text.Style style = clip.style();
+			double fade = clip.text().style().fade();
+			double start = clip.text().startIn(length);
 			filter.append(String.format(Locale.ROOT,
 					"[video];[1:v]format=rgba,fade=in:st=%s:d=%s:alpha=1,fade=out:st=%s:d=%s:alpha=1%s[card];[video][card]overlay=x=(W-w)/2:y=(H-h)/2",
-					number(style.delay()), number(style.fade()), number(Math.max(0, length - style.fade())), number(style.fade()), jump(style)));
+					number(start), number(fade), number(Math.max(0, clip.text().endIn(length) - fade)), number(fade), jump(clip.text().style(), start)));
+		}
+
+		if (dissolves) {
+			filter.append(String.format(Locale.ROOT, "[new];[%d:v]format=rgba,fade=out:st=0:d=%s:alpha=1[old];[new][old]overlay",
+					clip.card().isPresent() ? 2 : 1, number(Transition.dissolveSeconds())));
 		}
 
 		filter.append(fade("in", clip.fadeIn(), 0)).append(fade("out", clip.fadeOut(), length - clip.fadeOut().seconds()));
 		return filter.append(",format=yuv420p[out]").toString();
 	}
 
-	/** The same as {@link Text.Style#scaleAt}. */
-	private static String jump(Text.Style style) {
+	/** The same as {@link Transition#zoom}. */
+	private String zoom(Clip clip, double length) {
+		if (clip.transition() != Transition.ZOOM && clip.next() != Transition.ZOOM) {
+			return "";
+		}
+
+		String start = clip.transition() == Transition.ZOOM ? "pow(clip(1-in_time/" + number(Transition.zoomSeconds()) + ",0,1),3)" : "0";
+		String end = clip.next() == Transition.ZOOM ? "pow(clip(1-(" + number(length) + "-in_time)/" + number(Transition.zoomSeconds()) + ",0,1),3)" : "0";
+		return String.format(Locale.ROOT, ",zoompan=z='1+%s*max(%s,%s)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=%dx%d:fps=%d,setsar=1",
+				number(Transition.zoomAmount()), start, end, width, height, fps);
+	}
+
+	/** The same as {@link Text#scaleAt}. */
+	private static String jump(Text.Style style, double start) {
 		if (style.jump() == 0) {
 			return "";
 		}
 
-		String scale = String.format(Locale.ROOT, "(1+%s*pow(clip(1-(t-%s)/%s,0,1),3))", number(style.jump()), number(style.delay()), number(style.settle()));
+		String scale = String.format(Locale.ROOT, "(1+%s*pow(clip(1-(t-%s)/%s,0,1),3))", number(style.jump()), number(start), number(style.settle()));
 		return ",scale=w='2*trunc(iw*" + scale + "/2)':h='2*trunc(ih*" + scale + "/2)':eval=frame";
 	}
 
@@ -189,7 +223,7 @@ public final class Montage {
 			String fade = track.fadeOut() > 0
 					? ",afade=out:st=" + number(seconds - track.fadeOut()) + ":d=" + number(track.fadeOut())
 					: "";
-			String volume = sounds.isPresent() ? ",volume=" + number(MUSIC_UNDER_SOUNDS) : "";
+			String volume = ",volume=" + number(track.volume() * (sounds.isPresent() ? MUSIC_UNDER_SOUNDS : 1));
 			filter += "[1:a]aformat=sample_rates=48000:channel_layouts=stereo,apad" + fade + volume + "[music];";
 			tracks.add("[music]");
 		}

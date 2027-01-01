@@ -26,10 +26,12 @@ OneTake is a Minecraft mod that lets your AI make videos of your world. You ask 
 **An editor in the game**
 
 - Live picture, timeline, keyframes, undo, and an AI chat next to it
+- A timeline with small pictures of every shot: drag, trim, split, copy and zoom, and everything snaps to the beat
+- Several projects for every world
 - Works without AI too: fly somewhere, press `K`, repeat, press Play
 - Ready-made camera moves, slow motion, speed ramps, motion blur and a shaky hand
 - Film colours like warm, cinema, night or black and white
-- Titles in three styles, a logo, transitions and sounds for the cuts
+- Titles in three styles that come and go when you want, a logo, sounds, and cuts with a dissolve, a flash or a zoom
 - Fireworks, lightning, explosions and weather that are only in the picture
 
 **People**

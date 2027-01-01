@@ -16,7 +16,12 @@ final class Theme {
 	static final int BUSY = 0xFFFFB224;
 	static final int SHOT = 0xFF2A2A36;
 	static final int SHOT_SELECTED = 0xFF3D3D50;
-	static final int WAVE = 0xFF4A4960;
+	static final int WAVE = 0xFF5FA394;
+	static final int MUSIC_CLIP = 0xFF1B3833;
+	static final int TEXT_CLIP = 0xFF3F4A8A;
+	static final int SOUND_CLIP = 0xFF7A5524;
+	static final int MARKER = 0xFFFFC93D;
+	static final int SNAPPED = 0xFF5CE1FF;
 	static final int GAP = 8;
 	static final int ROW = 28;
 	static final int RADIUS = 6;

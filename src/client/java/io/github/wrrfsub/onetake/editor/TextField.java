@@ -69,6 +69,13 @@ final class TextField extends Field {
 		graphics.fill(box.x() + 2, box.bottom() - 2, box.right() - 2, box.bottom() - 1, Theme.ACCENT);
 	}
 
+	/** Starts to type at the end of the text. The field needs the focus for that. */
+	void edit() {
+		typed = value();
+		cursor = typed.length();
+		lastInput = System.currentTimeMillis();
+	}
+
 	@Override
 	public void onClick(MouseButtonEvent event, boolean doubleClick) {
 		if (typed == null) {

@@ -30,6 +30,12 @@ public record Keyframe(Vec3 position, Vec3 target, float fov, float roll) {
 		return new Keyframe(position, target, fov, roll);
 	}
 
+	/** From another place, but looking at the same one. Stays where it is if that would be the same place. */
+	public Keyframe movedBy(Vec3 way) {
+		Vec3 moved = position.add(way);
+		return moved.distanceTo(target) < MIN_DISTANCE ? this : new Keyframe(moved, target, fov, roll);
+	}
+
 	public CameraPose pose() {
 		return CameraPose.lookingAt(position, target, fov, roll);
 	}

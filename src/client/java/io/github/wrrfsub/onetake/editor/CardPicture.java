@@ -85,7 +85,7 @@ final class CardPicture implements AutoCloseable {
 		}
 	}
 
-	private static NativeImage convert(BufferedImage card) {
+	static NativeImage convert(BufferedImage card) {
 		NativeImage image = new NativeImage(card.getWidth(), card.getHeight(), false);
 		int[] row = new int[card.getWidth()];
 
@@ -107,8 +107,8 @@ final class CardPicture implements AutoCloseable {
 			int height = (int) Math.round(frame.height() * scale);
 			Area area = new Area(frame.x() + (frame.width() - width) / 2, frame.y() + (frame.height() - height) / 2, width, height);
 			graphics.enableScissor(frame.x(), frame.y(), frame.right(), frame.bottom());
-			WorldPicture.call(graphics, "blit", WorldPicture.pipeline("GUI_TEXTURED"), ID, area.x(), area.y(), 0F, 0F, area.width(), area.height(),
-					shown.width(), shown.height(), shown.width(), shown.height(), Paint.faded(0xFFFFFFFF, opacity));
+			WorldPicture.blit(graphics, WorldPicture.pipeline("GUI_TEXTURED"), ID, area, 0, 0, shown.width(), shown.height(), shown.width(), shown.height(),
+					Paint.faded(0xFFFFFFFF, opacity));
 			graphics.disableScissor();
 		}
 	}

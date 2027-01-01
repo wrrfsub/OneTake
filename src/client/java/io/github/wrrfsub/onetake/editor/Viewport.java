@@ -1,5 +1,7 @@
 package io.github.wrrfsub.onetake.editor;
 
+import java.util.List;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -21,6 +23,10 @@ import io.github.wrrfsub.onetake.studio.Studio;
 final class Viewport extends AbstractWidget {
 	private static final int PATH_DOTS = 80;
 	private static final double NEAR = 0.3;
+	private static final int REACH = 13;
+	private static final double APP_TOP = 0.12;
+	private static final double APP_BOTTOM = 0.2;
+	private static final double APP_RIGHT = 0.14;
 
 	private record Point(double x, double y) {
 	}
@@ -30,6 +36,8 @@ final class Viewport extends AbstractWidget {
 	private final CardPicture card;
 	private boolean guides;
 	private int margin;
+	/** The keyframe that is moved with the mouse, or -1. */
+	private int movedKey = -1;
 
 	Viewport(Editor editor, WorldPicture picture, CardPicture card) {
 		super(0, 0, 0, 0, Component.translatable("onetake.editor.viewport"));
@@ -62,10 +70,15 @@ final class Viewport extends AbstractWidget {
 		Area frame = frame();
 		boolean filming = Studio.get().isFilming();
 		graphics.fill(getX(), getY(), getRight(), getBottom(), Theme.BACKGROUND);
-		picture.draw(graphics, frame);
+		Project.Moment now = filming ? null : editor.now().orElse(null);
+		picture.draw(graphics, frame, now == null || editor.isFlying() ? 1 : zoomAt(now));
 
-		if (!filming) {
-			editor.now().ifPresent(now -> drawEffects(graphics, frame, now));
+		if (now != null) {
+			if (editor.isPlaying()) {
+				picture.drawBefore(graphics, frame, now.index(), now.shot().effects().transition().before(now.second()));
+			}
+
+			drawEffects(graphics, frame, now);
 		}
 
 		if (guides) {
@@ -79,7 +92,7 @@ final class Viewport extends AbstractWidget {
 
 		if (editor.isFlying()) {
 			graphics.enableScissor(frame.x(), frame.y(), frame.right(), frame.bottom());
-			editor.now().ifPresent(now -> drawPath(graphics, frame, now.shot()));
+			editor.now().ifPresent(shown -> drawPath(graphics, frame, shown.shot()));
 			graphics.disableScissor();
 		}
 
@@ -95,9 +108,9 @@ final class Viewport extends AbstractWidget {
 	/** What is added when the video is cut. While nothing plays, titles stay visible, so that the player can change them. */
 	private void drawEffects(GuiGraphicsExtractor graphics, Area frame, Project.Moment now) {
 		double seconds = now.shot().seconds();
-		Text.Style style = now.shot().effects().text().style();
+		Text text = now.shot().effects().text();
 		boolean playing = editor.isPlaying();
-		card.draw(graphics, frame, playing ? style.opacityAt(now.second(), seconds) : 1, playing ? style.scaleAt(now.second()) : 1);
+		card.draw(graphics, frame, playing ? text.opacityAt(now.second(), seconds) : 1, playing ? text.scaleAt(now.second(), seconds) : 1);
 
 		if (!editor.isFlying()) {
 			Fade in = editor.project().fadeInOf(now.index());
@@ -105,6 +118,14 @@ final class Viewport extends AbstractWidget {
 			veil(graphics, frame, in, 1 - now.second() / in.seconds());
 			veil(graphics, frame, out, 1 - (seconds - now.second()) / out.seconds());
 		}
+	}
+
+	private double zoomAt(Project.Moment now) {
+		List<Shot> shots = editor.project().shots();
+		double before = now.index() == 0 ? 1 : now.shot().effects().transition().zoom(now.second());
+		double after = now.index() == shots.size() - 1 ? 1
+				: shots.get(now.index() + 1).effects().transition().zoom(now.shot().seconds() - now.second());
+		return Math.max(before, after);
 	}
 
 	private static void veil(GuiGraphicsExtractor graphics, Area frame, Fade fade, double amount) {
@@ -120,6 +141,19 @@ final class Viewport extends AbstractWidget {
 			graphics.fill(x, frame.y(), x + 1, frame.bottom(), 0x60FFFFFF);
 			graphics.fill(frame.x(), y, frame.right(), y + 1, 0x60FFFFFF);
 		}
+
+		if (frame.height() > frame.width()) {
+			drawAppButtons(graphics, frame);
+		}
+	}
+
+	/** Where apps for short videos put their buttons and texts, so nothing important should be there. */
+	private static void drawAppButtons(GuiGraphicsExtractor graphics, Area frame) {
+		int top = frame.y() + (int) (frame.height() * APP_TOP);
+		int bottom = frame.bottom() - (int) (frame.height() * APP_BOTTOM);
+		graphics.fill(frame.x(), frame.y(), frame.right(), top, 0x38FF3B30);
+		graphics.fill(frame.x(), bottom, frame.right(), frame.bottom(), 0x38FF3B30);
+		graphics.fill(frame.right() - (int) (frame.width() * APP_RIGHT), frame.y() + frame.height() / 2, frame.right(), bottom, 0x38FF3B30);
 	}
 
 	private void drawProgress(GuiGraphicsExtractor graphics, Area frame) {
@@ -163,28 +197,80 @@ final class Viewport extends AbstractWidget {
 	/** @return where a place in the world is in the picture, or null if it's behind the camera */
 	private static Point project(CameraPose pose, Area frame, Vec3 place) {
 		Vec3 offset = place.subtract(pose.position());
-		Vec3 forward = pose.direction();
-		double yaw = Math.toRadians(pose.yaw());
-		double roll = Math.toRadians(pose.roll());
-		Vec3 level = new Vec3(-Math.cos(yaw), 0, -Math.sin(yaw));
-		Vec3 upright = level.cross(forward);
-		Vec3 right = level.scale(Math.cos(roll)).subtract(upright.scale(Math.sin(roll)));
-		Vec3 up = upright.scale(Math.cos(roll)).add(level.scale(Math.sin(roll)));
-		double depth = offset.dot(forward);
+		double depth = offset.dot(pose.direction());
 
 		if (depth < NEAR) {
 			return null;
 		}
 
-		double scale = frame.height() / 2.0 / Math.tan(Math.toRadians(pose.fov()) / 2) / depth;
+		double scale = pixelsPerBlock(pose, frame, depth);
 		return new Point(
-				frame.x() + frame.width() / 2.0 + offset.dot(right) * scale,
-				frame.y() + frame.height() / 2.0 - offset.dot(up) * scale);
+				frame.x() + frame.width() / 2.0 + offset.dot(pose.right()) * scale,
+				frame.y() + frame.height() / 2.0 - offset.dot(pose.up()) * scale);
+	}
+
+	private static double pixelsPerBlock(CameraPose pose, Area frame, double depth) {
+		return frame.height() / 2.0 / Math.tan(Math.toRadians(pose.fov()) / 2) / depth;
+	}
+
+	/** @return the keyframe whose number is at this place in the picture, or -1 */
+	private int keyAt(double x, double y) {
+		Project.Moment now = editor.now().orElse(null);
+
+		if (!editor.isFlying() || now == null || Studio.get().isFilming()) {
+			return -1;
+		}
+
+		for (int i = now.shot().keys().size() - 1; i >= 0; i--) {
+			Point point = project(editor.pose(), frame(), now.shot().keys().get(i).view().position());
+
+			if (point != null && Math.hypot(point.x() - x, point.y() - y) < REACH) {
+				return i;
+			}
+		}
+
+		return -1;
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		return isMouseOver(event.x(), event.y());
+	public void onClick(MouseButtonEvent event, boolean doubleClick) {
+		movedKey = keyAt(event.x(), event.y());
+
+		if (movedKey >= 0) {
+			int shot = editor.now().orElseThrow().index();
+
+			if (doubleClick) {
+				editor.selectKey(shot, movedKey);
+				movedKey = -1;
+			} else {
+				editor.pickKey(shot, movedKey);
+			}
+		}
+	}
+
+	/** Moves a keyframe to the side and up, as far away from the camera as it was. It keeps looking at the same place. */
+	@Override
+	protected void onDrag(MouseButtonEvent event, double deltaX, double deltaY) {
+		Project.Moment now = editor.now().orElse(null);
+
+		if (movedKey < 0 || now == null || movedKey >= now.shot().keys().size()) {
+			return;
+		}
+
+		CameraPose pose = editor.pose();
+		double depth = Math.max(NEAR, now.shot().keys().get(movedKey).view().position().subtract(pose.position()).dot(pose.direction()));
+		double blocks = 1 / pixelsPerBlock(pose, frame(), depth);
+		Vec3 way = pose.right().scale(deltaX * blocks).subtract(pose.up().scale(deltaY * blocks));
+		int key = movedKey;
+		editor.dragShot(now.index(), shot -> shot.withView(key, shot.keys().get(key).view().movedBy(way)));
+	}
+
+	@Override
+	public void onRelease(MouseButtonEvent event) {
+		if (movedKey >= 0) {
+			movedKey = -1;
+			editor.workspace().finishDrag();
+		}
 	}
 
 	@Override

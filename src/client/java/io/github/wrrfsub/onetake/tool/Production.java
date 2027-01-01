@@ -30,6 +30,7 @@ import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.ShotCamera;
+import io.github.wrrfsub.onetake.project.Transition;
 import io.github.wrrfsub.onetake.project.VideoSize;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
 import io.github.wrrfsub.onetake.scene.PathInspector;
@@ -180,7 +181,7 @@ public final class Production {
 				}
 			}
 
-			if (shot.effects().text().style().opacityAt(second, shot.seconds()) > 0.5) {
+			if (shot.effects().text().opacityAt(second, shot.seconds()) > 0.5) {
 				Optional<BufferedImage> card = card(shot, picture.getWidth(), picture.getHeight());
 				card.ifPresent(drawn -> picture.createGraphics().drawImage(drawn, 0, 0, null));
 			}
@@ -205,11 +206,12 @@ public final class Production {
 			Shot shot = shots.get(i);
 			clips.add(new Clip(library.takeFile(shot.name()), shot.seconds(), project.fadeInOf(i), project.fadeOutOf(i),
 					card(shot, project.size().width(), project.size().height()),
-					shot.effects().text().style(), shot.effects().look(), shot.effects().sound()));
+					shot.effects().text(), shot.effects().look(), shot.effects().sound(),
+					i == 0 ? Transition.CUT : shot.effects().transition(), i == shots.size() - 1 ? Transition.CUT : shots.get(i + 1).effects().transition()));
 		}
 
 		Optional<Montage.Soundtrack> music = project.music() == null ? Optional.empty() : Optional.of(new Montage.Soundtrack(
-				media(project.music()), project.musicStart(), clips.getLast().fadeOut().seconds()));
+				media(project.music()), project.musicStart(), clips.getLast().fadeOut().seconds(), project.musicVolume()));
 		VideoSize size = project.size();
 		Montage montage = new Montage(Ffmpeg.find(library.programs()), size.width(), size.height(), size.fps());
 		Path output = library.videoFile(name);

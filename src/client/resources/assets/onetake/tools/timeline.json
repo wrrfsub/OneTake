@@ -22,6 +22,12 @@
 				"minimum": 0,
 				"description": "Where in the music the video starts, in seconds. 0 at first."
 			},
+			"music_volume": {
+				"type": "number",
+				"minimum": 0,
+				"maximum": 2,
+				"description": "How loud the music is. 1 at first, which is as loud as the file."
+			},
 			"fade_in": {
 				"type": "number",
 				"minimum": 0,

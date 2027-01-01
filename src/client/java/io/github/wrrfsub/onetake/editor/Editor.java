@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import net.minecraft.client.Minecraft;
@@ -47,6 +48,7 @@ import io.github.wrrfsub.onetake.project.Project;
 import io.github.wrrfsub.onetake.project.Role;
 import io.github.wrrfsub.onetake.project.Shot;
 import io.github.wrrfsub.onetake.project.ShotCamera;
+import io.github.wrrfsub.onetake.project.Text;
 import io.github.wrrfsub.onetake.project.Weather;
 import io.github.wrrfsub.onetake.project.Workspace;
 import io.github.wrrfsub.onetake.replay.ReplayWorld;
@@ -87,6 +89,12 @@ public final class Editor {
 	private final MusicPlayer player = new MusicPlayer();
 
 	private String selectedShot;
+	/** Selected together with {@link #selectedShot}. */
+	private final Set<String> alsoSelected = new HashSet<>();
+	private List<Shot> copied = List.of();
+	private boolean snapping = true;
+	/** What the camera looks at for a moment to take a small picture, or null. */
+	private Project.Moment peeked;
 	private int selectedKey = -1;
 	private double playhead;
 	private boolean flying = true;
@@ -126,11 +134,11 @@ public final class Editor {
 
 	/** Forgets what was selected, because the player is in another world now. */
 	public void reset() {
-		selectedShot = null;
-		selectedKey = -1;
+		select(-1);
 		playhead = 0;
 		flying = true;
 		playing = false;
+		addingKeyframes = false;
 		browsing = ReplayWorld.current().isPresent();
 		isNew = true;
 		notice = Component.empty();
@@ -416,12 +424,26 @@ public final class Editor {
 		}
 	}
 
+	/** Lets the camera look at another moment of the timeline. @param moment or null to end that */
+	void peek(Project.Moment moment) {
+		peeked = moment;
+	}
+
+	/** What the world shows right now. That's the shot at the playhead, if nobody peeks somewhere else. */
+	Optional<Project.Moment> pictured() {
+		return peeked == null ? now() : Optional.of(peeked);
+	}
+
 	/** The shot at the playhead, if the picture shows it. */
 	Optional<Project.Moment> now() {
 		return browsing ? Optional.empty() : project().at(playhead);
 	}
 
 	CameraPose pose() {
+		if (peeked != null) {
+			return production.camera(peeked.shot()).poseAt(peeked.second());
+		}
+
 		Optional<Project.Moment> now = flying ? Optional.empty() : now();
 		return now.map(moment -> cameraOf(moment.shot()).poseAt(moment.second())).orElse(camera.pose());
 	}
@@ -460,9 +482,65 @@ public final class Editor {
 	void select(int shot) {
 		selectedShot = shot < 0 ? null : project().shots().get(shot).name();
 		selectedKey = -1;
+		alsoSelected.clear();
+	}
+
+	/** All selected shots, in the order of the timeline. */
+	List<Integer> selection() {
+		List<Shot> shots = project().shots();
+		return IntStream.range(0, shots.size()).filter(i -> isSelected(shots.get(i))).boxed().toList();
+	}
+
+	boolean isSelected(Shot shot) {
+		return shot.name().equals(selectedShot) || selectedShot != null && alsoSelected.contains(shot.name());
+	}
+
+	/** Adds a shot to the selection, or takes it out. */
+	void toggleSelected(int shot) {
+		String name = project().shots().get(shot).name();
+
+		if (!isSelected(project().shots().get(shot))) {
+			if (selectedShot != null) {
+				alsoSelected.add(selectedShot);
+			}
+
+			selectedShot = name;
+		} else {
+			alsoSelected.remove(name);
+
+			if (name.equals(selectedShot)) {
+				selectedShot = alsoSelected.stream().findFirst().orElse(null);
+				alsoSelected.remove(selectedShot);
+			}
+		}
+
+		selectedKey = -1;
+	}
+
+	/** Selects everything from the selected shot to this one. */
+	void selectTo(int shot) {
+		int from = selectedShot() < 0 ? shot : selectedShot();
+		alsoSelected.clear();
+		IntStream.rangeClosed(Math.min(from, shot), Math.max(from, shot)).forEach(i -> alsoSelected.add(project().shots().get(i).name()));
+		selectedShot = project().shots().get(from).name();
+		selectedKey = -1;
+	}
+
+	void selectAll() {
+		if (!project().shots().isEmpty()) {
+			select(0);
+			selectTo(project().shots().size() - 1);
+		}
+	}
+
+	/** Selects a keyframe without going there. */
+	void pickKey(int shot, int key) {
+		select(shot);
+		selectedKey = key;
 	}
 
 	void selectKey(int shot, int key) {
+		pause();
 		seek(project().startOf(shot) + project().shots().get(shot).keys().get(key).at());
 		select(shot);
 		selectedKey = key;
@@ -635,7 +713,7 @@ public final class Editor {
 
 	/** Everybody who is in the world at the playhead. */
 	void place(Cast cast) {
-		now().ifPresentOrElse(
+		pictured().ifPresentOrElse(
 				now -> cast.show(library.cast(now.shot()), worldSecond(now)),
 				() -> cast.show(library.cast(rolesOfFirstShot), 0));
 	}
@@ -788,12 +866,159 @@ public final class Editor {
 		return selectedShot() >= 0 ? selectedShot() : now().map(Project.Moment::index).orElse(-1);
 	}
 
+	/** The selected shots, or the one at the playhead. */
+	private List<Integer> currentShots() {
+		return selectedShot() >= 0 ? selection() : now().map(now -> List.of(now.index())).orElse(List.of());
+	}
+
 	void duplicate() {
-		if (currentShot() >= 0) {
-			Shot original = project().shots().get(currentShot());
-			playhead = project().startOf(currentShot());
-			insert(original.named(project().freeName()));
+		List<Integer> shots = currentShots();
+
+		if (!shots.isEmpty()) {
+			insertCopies(shots.stream().map(project().shots()::get).toList(), shots.getLast() + 1);
 		}
+	}
+
+	void copy() {
+		copied = currentShots().stream().map(project().shots()::get).toList();
+
+		if (!copied.isEmpty()) {
+			notify(Component.translatable("onetake.editor.copied", copied.size()));
+		}
+	}
+
+	boolean hasCopied() {
+		return !copied.isEmpty();
+	}
+
+	/** Puts the copied shots behind the one at the playhead. */
+	void paste() {
+		if (hasCopied()) {
+			insertCopies(copied, project().at(playhead).map(now -> now.index() + 1).orElse(0));
+		}
+	}
+
+	private void insertCopies(List<Shot> shots, int place) {
+		if (project().shots().size() + shots.size() > Project.MAX_SHOTS) {
+			notify(Component.translatable("onetake.editor.too_many_shots", Project.MAX_SHOTS));
+			return;
+		}
+
+		pause();
+		workspace.change(old -> {
+			Project changed = old;
+
+			for (int i = 0; i < shots.size(); i++) {
+				changed = changed.withShotAt(place + i, shots.get(i).named(changed.freeName()));
+			}
+
+			return changed;
+		});
+		seek(project().startOf(place));
+		select(place);
+		selectTo(place + shots.size() - 1);
+	}
+
+	/** Gives the selected shots the colours, the light, the weather and the style of texts of the copied one. */
+	void pasteStyle() {
+		if (!hasCopied()) {
+			return;
+		}
+
+		Shot source = copied.getFirst();
+		Text written = source.effects().text();
+		changeShots(shot -> shot.withTime(source.time(), source.timeEnd()).withWeather(source.weather())
+				.withEffects(shot.effects().withLook(source.effects().look()).withShake(source.effects().shake())
+						.withText(shot.effects().text().withStyle(written.style()).withPlace(written.place()).withColor(written.color()))));
+	}
+
+	/** Moves the selected shots in front of another one. */
+	void moveSelection(int place) {
+		List<Integer> moved = selection();
+		workspace.change(project -> project.withMoved(moved, place));
+	}
+
+	/** Cuts away everything of the shot before the playhead, or after it. */
+	void trim(boolean start) {
+		Project.Moment now = now().orElse(null);
+
+		if (now == null || !canCut(now)) {
+			notify(Component.translatable("onetake.editor.cant_split"));
+			return;
+		}
+
+		pause();
+		changeShot(now.index(), shot -> start ? withoutStart(shot, now.second()) : withoutEnd(shot, now.second()));
+		playhead = start ? project().startOf(now.index()) : Math.max(0, project().startOf(now.index() + 1) - 1.0 / project().size().fps());
+		select(now.index());
+	}
+
+	private static boolean canCut(Project.Moment moment) {
+		return moment.second() >= Shot.MIN_SECONDS && moment.second() <= moment.shot().seconds() - Shot.MIN_SECONDS;
+	}
+
+	Shot withoutStart(Shot shot, double second) {
+		return shot.withoutStart(second, cutAt(shot, second));
+	}
+
+	Shot withoutEnd(Shot shot, double second) {
+		return shot.split(second, cutAt(shot, second), "").getFirst();
+	}
+
+	private Keyframe cutAt(Shot shot, double second) {
+		return Keyframe.of(production.camera(shot).steadyPoseAt(second));
+	}
+
+	boolean isSnapping() {
+		return snapping;
+	}
+
+	void toggleSnapping() {
+		snapping = !snapping;
+	}
+
+	void toggleMarker() {
+		workspace.change(project -> project.withMarkerToggled(playhead));
+	}
+
+	/** Makes all cuts fit the music. */
+	void fitToBeat() {
+		Optional<Music> heard = music().filter(found -> found.beat().isPresent());
+
+		if (heard.isEmpty()) {
+			notify(Component.translatable(project().music() == null ? "onetake.editor.no_music" : "onetake.editor.no_beat"));
+			return;
+		}
+
+		pause();
+		workspace.change(project -> project.onBeat(heard.get().beat().getAsDouble(), heard.get().firstBeat()));
+		notify(Component.translatable("onetake.editor.on_beat"));
+	}
+
+	/** Goes on with another project of this world. */
+	void use(Workspace.Entry entry) {
+		startOver();
+		workspace.use(entry);
+	}
+
+	/** @param copy whether it starts as a copy of this one */
+	void createProject(boolean copy) {
+		startOver();
+		String name = Component.translatable("onetake.editor.project_number", workspace.projects().size() + 1).getString();
+		workspace.create(copy ? project().withName(name) : Project.EMPTY.withSize(project().size()).withName(name));
+	}
+
+	void removeProject() {
+		startOver();
+		workspace.remove();
+	}
+
+	private void startOver() {
+		startFlying();
+		pause();
+		select(-1);
+		playhead = 0;
+		addingKeyframes = false;
 	}
 
 	/** Cuts the shot at the playhead in two. */
@@ -806,13 +1031,13 @@ public final class Editor {
 
 		double second = now.get().second();
 
-		if (second < Shot.MIN_SECONDS || second > now.get().shot().seconds() - Shot.MIN_SECONDS || project().shots().size() >= Project.MAX_SHOTS) {
+		if (!canCut(now.get()) || project().shots().size() >= Project.MAX_SHOTS) {
 			notify(Component.translatable("onetake.editor.cant_split"));
 			return;
 		}
 
 		int index = now.get().index();
-		List<Shot> parts = now.get().shot().split(second, Keyframe.of(cameraOf(now.get().shot()).steadyPoseAt(second)), project().freeName());
+		List<Shot> parts = now.get().shot().split(second, cutAt(now.get().shot(), second), project().freeName());
 		workspace.change(old -> old.withShot(index, shot -> parts.getFirst()).withShotAt(index + 1, parts.getLast()));
 		select(index + 1);
 	}
@@ -830,7 +1055,8 @@ public final class Editor {
 			changeShot(shot, old -> old.withoutKey(key));
 			selectedKey = -1;
 		} else {
-			workspace.change(project -> project.withoutShot(shot));
+			List<Integer> removed = selection();
+			workspace.change(project -> project.withoutShots(removed));
 			select(-1);
 			flying |= project().shots().isEmpty();
 		}
@@ -843,6 +1069,27 @@ public final class Editor {
 		if (index >= 0) {
 			workspace.change(project -> project.withShot(index, change));
 		}
+	}
+
+	/** Changes all selected shots. */
+	void changeShots(UnaryOperator<Shot> change) {
+		List<Integer> shots = selection();
+		workspace.change(project -> withShots(project, shots, change));
+	}
+
+	void dragShots(UnaryOperator<Shot> change) {
+		List<Integer> shots = selection();
+		workspace.drag(project -> withShots(project, shots, change));
+	}
+
+	private static Project withShots(Project project, List<Integer> shots, UnaryOperator<Shot> change) {
+		Project changed = project;
+
+		for (int shot : shots) {
+			changed = changed.withShot(shot, change);
+		}
+
+		return changed;
 	}
 
 	/** @see #changeShot */
@@ -1022,13 +1269,15 @@ public final class Editor {
 	}
 
 	private String freeVideoName() {
+		String name = project().name() == null ? "" : project().name().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+		String start = (name.isEmpty() ? "video" : name.substring(0, Math.min(30, name.length()))) + "-";
 		int number = 1;
 
-		while (library.videoFile("video-" + number).toFile().exists()) {
+		while (library.videoFile(start + number).toFile().exists()) {
 			number++;
 		}
 
-		return "video-" + number;
+		return start + number;
 	}
 
 	private String focus() {

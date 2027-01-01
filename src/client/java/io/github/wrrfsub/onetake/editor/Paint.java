@@ -72,6 +72,33 @@ final class Paint {
 		rounded(graphics, x + 1, y + 1, width - 2, height - 2, radius - 1, color);
 	}
 
+	/** Makes the corners of something that is already drawn look round, by painting what is behind it over them. */
+	static void cutCorners(GuiGraphicsExtractor graphics, Area area, int radius, int background) {
+		int size = Math.min(radius, Math.min(area.width(), area.height()) / 2);
+
+		for (int row = 0; row < size; row++) {
+			double depth = size - row - 0.5;
+			double inset = size - Math.sqrt(size * size - depth * depth);
+			int whole = (int) inset;
+			int edge = faded(background, inset - whole);
+
+			for (int line : new int[] {area.y() + row, area.bottom() - 1 - row}) {
+				graphics.fill(area.x(), line, area.x() + whole, line + 1, background);
+				graphics.fill(area.x() + whole, line, area.x() + whole + 1, line + 1, edge);
+				graphics.fill(area.right() - whole, line, area.right(), line + 1, background);
+				graphics.fill(area.right() - whole - 1, line, area.right() - whole, line + 1, edge);
+			}
+		}
+	}
+
+	/** A frame that is two pixels wide. */
+	static void outlined(GuiGraphicsExtractor graphics, Area area, int color) {
+		graphics.fill(area.x() + 2, area.y() - 1, area.right() - 2, area.y() + 1, color);
+		graphics.fill(area.x() + 2, area.bottom() - 1, area.right() - 2, area.bottom() + 1, color);
+		graphics.fill(area.x() - 1, area.y() + 1, area.x() + 1, area.bottom() - 1, color);
+		graphics.fill(area.right() - 1, area.y() + 1, area.right() + 1, area.bottom() - 1, color);
+	}
+
 	static void dot(GuiGraphicsExtractor graphics, int x, int middle, int size, int color) {
 		rounded(graphics, x, middle - size / 2, size, size, size / 2, color);
 	}

@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.StringJoiner;
+import java.util.stream.Collectors;
 
 import net.minecraft.world.phys.Vec3;
 
@@ -30,7 +31,7 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 	private static final double LONGEST_FADE = 10;
 	private static final double LONGEST_MUSIC = 36_000;
 
-	record Input(List<String> shots, String music, Double musicStart, Double fadeIn, Double fadeOut, Double width, Double height, Double fps,
+	record Input(List<String> shots, String music, Double musicStart, Double musicVolume, Double fadeIn, Double fadeOut, Double width, Double height, Double fps,
 			Boolean motionBlur) {
 	}
 
@@ -61,6 +62,7 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 		String music = input.music() == null ? project.music() : input.music().isEmpty() ? null : input.music();
 		return changed
 				.withMusic(music, Arguments.number("music_start", input.musicStart(), 0, LONGEST_MUSIC, project.musicStart()))
+				.withMusicVolume(Arguments.number("music_volume", input.musicVolume(), 0, Project.LOUDEST, project.musicVolume()))
 				.withFades(
 						Arguments.number("fade_in", input.fadeIn(), 0, LONGEST_FADE, project.fadeIn()),
 						Arguments.number("fade_out", input.fadeOut(), 0, LONGEST_FADE, project.fadeOut()))
@@ -94,7 +96,12 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 			lines.add(describe(project, i));
 		}
 
-		lines.add(project.music() == null ? "No music." : String.format(Locale.ROOT, "Music: %s from %.2f s.", project.music(), project.musicStart()));
+		lines.add(project.music() == null ? "No music." : String.format(Locale.ROOT, "Music: %s from %.2f s, volume %.2f.", project.music(), project.musicStart(), project.musicVolume()));
+
+		if (!project.markers().isEmpty()) {
+			lines.add("The player marked these seconds: " + project.markers().stream().map(marker -> String.format(Locale.ROOT, "%.2f", marker)).collect(Collectors.joining(", ")));
+		}
+
 		lines.add(String.format(Locale.ROOT, "Fades: %.1f s in, %.1f s out.", project.fadeIn(), project.fadeOut()));
 		return workspace.focus().isEmpty() ? lines.toString() : lines.add(workspace.focus()).toString();
 	}
@@ -156,6 +163,8 @@ final class TimelineTool extends RecordTool<TimelineTool.Input> {
 			text.append(effects.text().title() == null ? "" : ", title \"" + effects.text().title() + '"')
 					.append(effects.text().subtitle() == null ? "" : ", subtitle \"" + effects.text().subtitle() + '"').append(", text_style ").append(lower(effects.text().style()))
 					.append(effects.text().place() == Text.Place.AUTO ? "" : ", text_place " + lower(effects.text().place()));
+			text.append(effects.text().start() == null ? "" : String.format(Locale.ROOT, ", text_start %.2f s", effects.text().start()))
+					.append(effects.text().end() == null ? "" : String.format(Locale.ROOT, ", text_end %.2f s", effects.text().end()));
 			text.append(effects.text().color() == null ? "" : String.format(Locale.ROOT, ", text_color #%06X", effects.text().color()));
 		}
 

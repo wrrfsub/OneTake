@@ -161,6 +161,16 @@
 				"pattern": "^#[0-9a-fA-F]{6}$",
 				"description": "Colour of the subtitle, or of the title if there is no subtitle. Default white."
 			},
+			"text_start": {
+				"type": "number",
+				"minimum": 0,
+				"description": "Seconds after the start of the shot when the text appears. Default: almost at once."
+			},
+			"text_end": {
+				"type": "number",
+				"minimum": 0.3,
+				"description": "When the text is gone. Default: the end of the shot."
+			},
 			"world_speed": {
 				"type": "number",
 				"minimum": 0,
@@ -184,9 +194,11 @@
 				"enum": [
 					"cut",
 					"black",
-					"flash"
+					"flash",
+					"dissolve",
+					"zoom"
 				],
-				"description": "How this shot starts: a hard cut, through black, or with a white flash. Default cut. Use the others rarely, black for a new chapter and flash on a strong beat."
+				"description": "How this shot starts: a hard cut, through black, with a white flash, with a dissolve that lets the shot before disappear slowly, or with a zoom that rushes through the cut. Default cut. Use the others rarely: black for a new chapter, flash on a strong beat, dissolve in calm films, zoom between fast shots."
 			},
 			"sound": {
 				"type": "string",

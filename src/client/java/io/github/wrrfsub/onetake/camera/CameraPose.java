@@ -24,6 +24,23 @@ public record CameraPose(Vec3 position, float yaw, float pitch, float fov, float
 		return new Vec3(-Math.sin(yawRadians) * horizontal, -Math.sin(pitchRadians), Math.cos(yawRadians) * horizontal);
 	}
 
+	/** To the right of the picture. */
+	public Vec3 right() {
+		double angle = Math.toRadians(roll);
+		return level().scale(Math.cos(angle)).subtract(level().cross(direction()).scale(Math.sin(angle)));
+	}
+
+	/** To the top of the picture. */
+	public Vec3 up() {
+		double angle = Math.toRadians(roll);
+		return level().cross(direction()).scale(Math.cos(angle)).add(level().scale(Math.sin(angle)));
+	}
+
+	private Vec3 level() {
+		double angle = Math.toRadians(yaw);
+		return new Vec3(-Math.cos(angle), 0, -Math.sin(angle));
+	}
+
 	public double degreesTo(CameraPose other) {
 		return Math.toDegrees(Math.acos(Mth.clamp(direction().dot(other.direction()), -1, 1)));
 	}

@@ -140,7 +140,7 @@ class WorkspaceTest {
 
 	@Test
 	void theSecondPartOfASplitShotContinuesTheFirst() {
-		Effects effects = new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.FLASH, Sound.BOOM, new Text("Title", null, null, null, null),
+		Effects effects = new Effects(new Pace(0.5, 0.5), 0.3, Look.WARM, Transition.FLASH, Sound.BOOM, new Text("Title", null, null, null, null, null, null),
 				List.of(new Role("walk", 2)), List.of(firework(1), firework(5)), 10.0, null);
 		List<Shot> parts = shot("a", 6).withEffects(effects).split(4, key(0).view(), "b");
 
@@ -158,6 +158,91 @@ class WorkspaceTest {
 		assertEquals(new Fade(0.25, 0), project.fadeInOf(1), "short shots fade faster");
 		assertEquals(0, project.fadeOutOf(1).seconds());
 		assertEquals(new Fade(0.3, 0xFFFFFF), project.fadeInOf(2));
+	}
+
+	@Test
+	void aWorldCanHaveSeveralProjects() {
+		workspace.change(project -> project.with(shot("a", 4)).withName("Trailer"));
+		workspace.create(Project.EMPTY.withName("Short"));
+		workspace.change(project -> project.with(shot("b", 2)));
+
+		assertEquals(List.of("Trailer", "Short"), workspace.projects().stream().map(entry -> entry.project().name()).toList());
+		assertEquals(List.of(false, true), workspace.projects().stream().map(Workspace.Entry::isOpen).toList());
+
+		workspace.use(workspace.projects().getFirst());
+		assertEquals("a", workspace.project().shots().getFirst().name());
+		assertFalse(workspace.canUndo(), "undo must not bring shots of the other project");
+
+		workspace.remove();
+		assertEquals("Short", workspace.project().name());
+		assertEquals(1, workspace.projects().size());
+
+		workspace.open("My World~2");
+		assertEquals(Project.EMPTY, workspace.project());
+	}
+
+	@Test
+	void movesSeveralShotsTogether() {
+		Project project = Project.EMPTY.with(shot("a", 1)).with(shot("b", 1)).with(shot("c", 1)).with(shot("d", 1));
+
+		assertEquals(List.of("b", "a", "c", "d"), names(project.withMoved(List.of(0), 2)));
+		assertEquals(List.of("a", "c", "b", "d"), names(project.withMoved(List.of(1), 3)));
+		assertEquals(List.of("c", "d", "a", "b"), names(project.withMoved(List.of(2, 3), 0)));
+		assertEquals(List.of("b", "d", "a", "c"), names(project.withMoved(List.of(0, 2), 4)));
+		assertEquals(names(project), names(project.withMoved(List.of(1, 2), 2)));
+	}
+
+	@Test
+	void fitsCutsToTheBeat() {
+		Project project = Project.EMPTY.with(shot("a", 1.9)).with(shot("b", 0.6)).with(shot("c", 3.3)).withMusic("song.wav", 1.1).onBeat(0.5, 0.2);
+
+		assertEquals(List.of(2.0, 0.5, 3.5), project.shots().stream().map(Shot::seconds).toList());
+		assertEquals(1.2, project.musicStart(), 1.0E-9);
+		assertEquals(0.6, Project.EMPTY.with(shot("a", 0.5)).onBeat(0.3, 0).seconds(), 1.0E-9, "never shorter than a shot can be");
+		assertEquals(60, Project.EMPTY.with(shot("a", 60)).onBeat(0.48, 0).seconds(), 0.48);
+	}
+
+	@Test
+	void textsHaveTheirOwnTime() {
+		Text text = Text.NONE.withTitle("Hi").withStyle(Text.Style.CAPTION).withTimes(1.0, 2.0);
+
+		assertEquals(0, text.opacityAt(0.9, 4));
+		assertEquals(1, text.opacityAt(1.5, 4));
+		assertEquals(0, text.opacityAt(2.1, 4));
+		assertEquals(0.8, text.withTimes(null, null).endIn(0.8));
+		assertTrue(text.withTimes(5.0, 9.0).startIn(4) < text.withTimes(5.0, 9.0).endIn(4), "a shorter shot still shows its text");
+	}
+
+	@Test
+	void cuttingAwayTheStartKeepsTheTextAndTheTransition() {
+		Shot whole = shot("a", 6).withEffects(Effects.NONE.withTransition(Transition.ZOOM).withSound(Sound.HIT).withText(Text.NONE.withTitle("Hi").withTimes(3.0, 5.0)));
+		Shot rest = whole.withoutStart(2, key(0).view());
+
+		assertEquals(4, rest.seconds());
+		assertEquals("a", rest.name());
+		assertEquals(Transition.ZOOM, rest.effects().transition());
+		assertEquals(Sound.HIT, rest.effects().sound());
+		assertEquals(Text.NONE.withTitle("Hi").withTimes(1.0, 3.0), rest.effects().text());
+	}
+
+	@Test
+	void setsAndRemovesMarkers() {
+		Project project = Project.EMPTY.withMarkerToggled(3).withMarkerToggled(1);
+
+		assertEquals(List.of(1.0, 3.0), project.markers());
+		assertEquals(List.of(1.0), project.withMarkerToggled(3.01).markers());
+	}
+
+	@Test
+	void readsProjectsFromBeforeTheMusicHadAVolume() {
+		Project project = Json.GSON.fromJson("{\"shots\": [], \"music\": \"song.wav\", \"size\": {\"width\": 1920, \"height\": 1080, \"fps\": 60}}", Project.class);
+
+		assertEquals(1, project.musicVolume());
+		assertEquals(List.of(), project.markers());
+	}
+
+	private static List<String> names(Project project) {
+		return project.shots().stream().map(Shot::name).toList();
 	}
 
 	private static Shot shot(String name, double seconds) {

@@ -88,6 +88,16 @@ public record Shot(String name, double seconds, List<Key> keys, Easing easing, D
 		return new Shot(name, length, moved, easing, time, timeEnd, weather, showPlayer, picture, effects);
 	}
 
+	/**
+	 * Takes away the start of the shot. Unlike after {@link #split}, it still starts with the same text, sound and transition.
+	 *
+	 * @param cut what the camera sees at the new start, without the shaking
+	 */
+	public Shot withoutStart(double second, Keyframe cut) {
+		Shot rest = split(second, cut, name).getLast();
+		return rest.withEffects(rest.effects().withTransition(effects.transition()).withSound(effects.sound()).withText(effects.text().later(second)));
+	}
+
 	/** Adds time at the end, where the camera stays at the last keyframe. */
 	public Shot extended(double seconds) {
 		return new Shot(name, Math.min(MAX_SECONDS, this.seconds + seconds), keys, easing, time, timeEnd, weather, showPlayer, picture, effects);

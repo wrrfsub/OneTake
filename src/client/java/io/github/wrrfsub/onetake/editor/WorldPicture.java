@@ -24,11 +24,16 @@ import io.github.wrrfsub.onetake.project.Look;
  * than in 26.3, so the copy is made by reflection.
  */
 final class WorldPicture implements AutoCloseable {
-	private static final Identifier ID = Identifier.fromNamespaceAndPath("onetake", "world_picture");
+	private static final Identifier FIRST = Identifier.fromNamespaceAndPath("onetake", "world_picture");
+	private static final Identifier SECOND = Identifier.fromNamespaceAndPath("onetake", "world_picture_2");
+	private static final Method BLIT = find(GuiGraphicsExtractor.class, "blit", 13);
 
 	private final CrossFrameResourcePool buffers = new CrossFrameResourcePool(3);
 	private int width;
 	private int height;
+	private Identifier shown = FIRST;
+	private Identifier before = SECOND;
+	private int keptFor = -1;
 
 	/** Has to be called before the screen is drawn, because the game doesn't expect textures to change after that. */
 	void prepare(int newWidth, int newHeight) {
@@ -38,9 +43,15 @@ final class WorldPicture implements AutoCloseable {
 
 		width = newWidth;
 		height = newHeight;
+		keptFor = -1;
+		register(FIRST);
+		register(SECOND);
+	}
+
+	private void register(Identifier id) {
 		DynamicTexture texture = new DynamicTexture("OneTake picture", width, height, false);
 		smoothen(texture);
-		Minecraft.getInstance().getTextureManager().register(ID, texture);
+		Minecraft.getInstance().getTextureManager().register(id, texture);
 	}
 
 	void copy(RenderTarget source) {
@@ -48,9 +59,21 @@ final class WorldPicture implements AutoCloseable {
 			return;
 		}
 
-		Object texture = call(Minecraft.getInstance().getTextureManager().getTexture(ID), "getTexture");
+		Object texture = call(Minecraft.getInstance().getTextureManager().getTexture(shown), "getTexture");
 		Object encoder = call(call(RenderSystem.class, "getDevice"), "createCommandEncoder");
 		call(encoder, "copyTextureToTexture", call(source, "getColorTexture"), texture, 0, 0, 0, 0, 0, width, height);
+	}
+
+	/** Remembers the picture, because a shot can start with the last one of the shot before. The next copy goes to another texture. */
+	void keepFor(int shot) {
+		Identifier last = shown;
+		shown = before;
+		before = last;
+		keptFor = shot;
+	}
+
+	void forget() {
+		keptFor = -1;
 	}
 
 	/** Changes the colours of what the camera sees. */
@@ -71,7 +94,7 @@ final class WorldPicture implements AutoCloseable {
 	}
 
 	/** Pictures look better without hard pixels if they are drawn in another size. */
-	private static void smoothen(AbstractTexture texture) {
+	static void smoothen(AbstractTexture texture) {
 		Object samplers = call(RenderSystem.class, "getSamplerCache");
 		Method method = find(samplers.getClass(), "getClampToEdge", 1);
 		Object linear = Arrays.stream(method.getParameterTypes()[0].getEnumConstants())
@@ -90,18 +113,40 @@ final class WorldPicture implements AutoCloseable {
 		return height == 0 ? 0 : (double) width / height;
 	}
 
-	/** Draws the middle of the picture so that it fills the rectangle without being stretched. */
-	void draw(GuiGraphicsExtractor graphics, Area area) {
-		if (width == 0) {
-			return;
+	/**
+	 * Draws the middle of the picture so that it fills the rectangle without being stretched.
+	 *
+	 * @param zoom how much bigger it is, 1 is its real size
+	 */
+	void draw(GuiGraphicsExtractor graphics, Area area, double zoom) {
+		if (width != 0) {
+			graphics.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF000000);
+			draw(graphics, shown, area, zoom, 0xFFFFFFFF);
 		}
+	}
 
+	/** Draws the picture that was kept over the one of now. */
+	void drawBefore(GuiGraphicsExtractor graphics, Area area, int shot, double opacity) {
+		if (width != 0 && opacity > 0 && shot == keptFor) {
+			draw(graphics, before, area, 1, (int) Math.round(opacity * 255) * 0x01010101);
+		}
+	}
+
+	private void draw(GuiGraphicsExtractor graphics, Identifier id, Area area, double zoom, int color) {
 		double wanted = (double) area.width() / area.height();
-		int usedWidth = (int) Math.round(width * Math.min(1, wanted / aspect()));
-		int usedHeight = (int) Math.round(height * Math.min(1, aspect() / wanted));
-		graphics.fill(area.x(), area.y(), area.right(), area.bottom(), 0xFF000000);
-		call(graphics, "blit", solid(), ID, area.x(), area.y(), (width - usedWidth) / 2F, (height + usedHeight) / 2F,
-				area.width(), area.height(), usedWidth, -usedHeight, width, height);
+		int usedWidth = (int) Math.round(width * Math.min(1, wanted / aspect()) / zoom);
+		int usedHeight = (int) Math.round(height * Math.min(1, aspect() / wanted) / zoom);
+		blit(graphics, solid(), id, area, (width - usedWidth) / 2F, (height + usedHeight) / 2F, usedWidth, -usedHeight, width, height, color);
+	}
+
+	/** Draws a part of a texture. */
+	static void blit(GuiGraphicsExtractor graphics, Object pipeline, Identifier id, Area area, float left, float top, int partWidth, int partHeight,
+			int width, int height, int color) {
+		try {
+			BLIT.invoke(graphics, pipeline, id, area.x(), area.y(), left, top, area.width(), area.height(), partWidth, partHeight, width, height, color);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Can't draw a picture", e);
+		}
 	}
 
 	/** Drawn like this on black, parts of the world that are a bit transparent keep their colour. */
@@ -122,7 +167,8 @@ final class WorldPicture implements AutoCloseable {
 		buffers.clear();
 
 		if (width != 0) {
-			Minecraft.getInstance().getTextureManager().release(ID);
+			Minecraft.getInstance().getTextureManager().release(FIRST);
+			Minecraft.getInstance().getTextureManager().release(SECOND);
 			width = 0;
 			height = 0;
 		}

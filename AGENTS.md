@@ -31,14 +31,14 @@ Everything is in `src/client`, below `io.github.wrrfsub.onetake`:
 | `camera` | Keyframes, and the smooth path between them |
 | `acting` | Players in the picture: recorded ones, and ones the AI directs with a `Script` |
 | `replay` | Records everything the server sends, and plays it again in a world without a server |
-| `project` | `Shot`, `Project` and `Workspace`: the timeline, undo, and saving |
+| `project` | `Shot`, `Project` and `Workspace`: the timeline, undo, and saving. A world can have several projects |
 | `studio` | Takes over the camera and the clock, and films frame by frame |
 | `video` | ffmpeg, takes, titles, cutting, music analysis, checks of the footage |
 | `sound` | Writes music and the sounds for cuts, without any samples |
 | `scene` | Finds places worth filming, and problems on the camera path |
 | `tool` | The MCP tools, and `Production`, which turns shots into videos |
 | `mcp` | The MCP server and protocol |
-| `editor` | The editor screen |
+| `editor` | The editor screen. `Timeline` is what the player drags things on, `Filmstrips` makes its small pictures |
 | `chat` | Runs the AI programs of the player for the chat: `ClaudeCode`, and `AcpAgent` for programs that speak the Agent Client Protocol |
 | `mixin` | The few places where Minecraft itself is changed |
 

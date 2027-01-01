@@ -1,11 +1,14 @@
 package io.github.wrrfsub.onetake.editor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -49,6 +52,7 @@ final class Inspector {
 	private static final double WIDEST = 110;
 	private static final int PROBLEM_LINE = 15;
 	private static final int MAX_TEXT = 80;
+	private static final int MAX_NAME = 30;
 	private static final int HEADING = 24;
 	private static final int SCROLL_STEP = 40;
 	private static final List<int[]> SIZES = List.of(
@@ -65,8 +69,12 @@ final class Inspector {
 	private final Editor editor;
 	private final Overlay overlay;
 	private final List<Row> rows = new ArrayList<>();
+	private final Set<Row> collapsed = new HashSet<>();
+	private final Map<Row, Area> headings = new HashMap<>();
 	private int scrolled;
 	private int overflow;
+	private final TextField title;
+	private boolean scrollToTitle;
 
 	/** @param openMedia shows the folder for logos to the player */
 	Inspector(Editor editor, Overlay overlay, Runnable openMedia) {
@@ -77,8 +85,8 @@ final class Inspector {
 		BooleanSupplier key = () -> editor.selectedKey() >= 0;
 
 		heading(key, () -> Component.translatable("onetake.editor.keyframe_number", editor.selectedKey() + 1));
-		number(key, "at", 0.02, () -> shot().keys().get(editor.selectedKey()).at(),
-				(old, at) -> old.withKeyAt(editor.selectedKey(), at), seconds());
+		add(key, new NumberField(text("at"), () -> shot().keys().get(editor.selectedKey()).at(),
+				at -> editor.dragShot(editor.selectedShot(), old -> old.withKeyAt(editor.selectedKey(), at)), editor.workspace()::finishDrag, 0.02, seconds()));
 		add(key, new NumberField(text("zoom"), () -> view().fov(), fov -> editor.dragShot(editor.selectedShot(), old -> {
 			Keyframe view = old.keys().get(editor.selectedKey()).view();
 			return old.withView(editor.selectedKey(), view.withFov((float) Math.clamp(fov, NARROWEST, WIDEST)));
@@ -88,7 +96,8 @@ final class Inspector {
 				old.withView(editor.selectedKey(), old.keys().get(editor.selectedKey()).view().withRoll((float) Math.clamp(roll, -180, 180)))),
 				editor.workspace()::finishDrag, 0.5, Inspector::degrees));
 
-		heading(shot, () -> Component.literal(shot().name()));
+		heading(shot, () -> editor.selection().size() > 1
+				? Component.literal(editor.selection().size() + " " + text("shots").getString()) : Component.literal(shot().name()));
 		number(shot, "length", 0.02, () -> shot().seconds(), (old, seconds) -> old.lasting(seconds), seconds());
 		add(shot, choice("movement", Easing.values(), () -> shot().easing(), Shot::withEasing));
 		add(shot, choice("time_mode", () -> text("time_mode." + timeMode()).getString(), menu -> {
@@ -138,15 +147,20 @@ final class Inspector {
 		}));
 
 		heading(shot, () -> text("text"));
-		add(shot, new TextField(text("title_text"), () -> effects().text().title(), title -> drag(old -> old.withText(old.text().withTitle(title))),
-				editor.workspace()::finishDrag, MAX_TEXT));
-		add(shot, new TextField(text("subtitle_text"), () -> effects().text().subtitle(), subtitle -> drag(old -> old.withText(old.text().withSubtitle(subtitle))),
+		title = new TextField(text("title_text"), () -> effects().text().title(), title -> write(old -> old.withTitle(title)),
+				editor.workspace()::finishDrag, MAX_TEXT);
+		add(shot, title);
+		add(shot, new TextField(text("subtitle_text"), () -> effects().text().subtitle(), subtitle -> write(old -> old.withSubtitle(subtitle)),
 				editor.workspace()::finishDrag, MAX_TEXT));
 		BooleanSupplier written = () -> shot.getAsBoolean() && !effects().text().isEmpty();
 		add(written, choice("text_place", Text.Place.values(), () -> effects().text().place(), (old, place) -> old.withEffects(old.effects().withText(old.effects().text().withPlace(place)))));
 		add(written, choice("text_style", Text.Style.values(), () -> effects().text().style(), (old, style) -> old.withEffects(old.effects().withText(old.effects().text().withStyle(style)))));
 		add(written, choice("text_color", () -> text("color." + colorName()).getString(), menu -> COLORS.forEach((name, color) ->
 				menu.choice(text("color." + name), "", name.equals(colorName()), () -> change(old -> old.withEffects(old.effects().withText(old.effects().text().withColor(color))))))));
+		effect(written, "text_start", 0.02, () -> effects().text().startIn(shot().seconds()),
+				(old, start) -> old.withText(old.text().withTimes(Math.max(0, start), old.text().end())), seconds());
+		effect(written, "text_end", 0.02, () -> effects().text().endIn(shot().seconds()),
+				(old, end) -> old.withText(old.text().withTimes(old.text().start(), Math.max(Text.MIN_SECONDS, end))), seconds());
 		add(shot, choice("logo", () -> shot().picture() == null ? text("no_logo").getString() : shot().picture(), menu -> {
 			menu.choice(text("no_logo"), "", shot().picture() == null, () -> change(old -> old.withPicture(null)));
 
@@ -160,6 +174,8 @@ final class Inspector {
 				Inspector::startingAt, seconds());
 
 		heading(video, () -> text("video"));
+		add(video, new TextField(text("project_name"), () -> editor.project().name(), name -> editor.workspace().drag(project -> project.withName(name)),
+				editor.workspace()::finishDrag, MAX_NAME));
 		add(video, choice("size", () -> size().width() + " x " + size().height(), menu -> {
 			for (int[] size : SIZES) {
 				boolean chosen = size[0] == size().width() && size[1] == size().height();
@@ -179,6 +195,9 @@ final class Inspector {
 				(project, value) -> project.withFades(project.fadeIn(), Math.clamp(value, 0, LONGEST_FADE)));
 		projectNumber(() -> video.getAsBoolean() && editor.project().music() != null, "music_start", project -> project.musicStart(),
 				(project, value) -> project.withMusic(project.music(), Math.max(0, value)));
+		add(() -> video.getAsBoolean() && editor.project().music() != null, new NumberField(text("music_volume"), () -> editor.project().musicVolume(),
+				volume -> editor.workspace().drag(project -> project.withMusicVolume(Math.clamp(volume, 0, Project.LOUDEST))),
+				editor.workspace()::finishDrag, 0.01, volume -> String.format(Locale.ROOT, "%.0f%%", volume * 100)).between(0, Project.LOUDEST));
 
 		heading(editor::isFlying, () -> text("camera"));
 		add(editor::isFlying, new NumberField(text("zoom"), () -> editor.camera().pose().fov(),
@@ -210,6 +229,29 @@ final class Inspector {
 		widgets().forEach(widget -> widget.visible = false);
 	}
 
+	/** Opens or closes the group whose heading is under the mouse. */
+	boolean click(double x, double y) {
+		for (Map.Entry<Row, Area> heading : headings.entrySet()) {
+			if (heading.getValue().contains(x, y)) {
+				if (!collapsed.remove(heading.getKey())) {
+					collapsed.add(heading.getKey());
+				}
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Lets the player type the title of the selected shot. */
+	AbstractWidget openTitle() {
+		rows.stream().takeWhile(row -> row.widget() != title).filter(row -> row.widget() == null).reduce((first, last) -> last).ifPresent(collapsed::remove);
+		scrollToTitle = true;
+		title.edit();
+		return title;
+	}
+
 	boolean canScroll() {
 		return overflow > 0;
 	}
@@ -223,9 +265,11 @@ final class Inspector {
 		scroll(0);
 		int top = area.y() - scrolled;
 		int y = top;
+		boolean open = true;
+		headings.clear();
 
 		for (Row row : rows) {
-			boolean visible = row.visible().getAsBoolean();
+			boolean visible = row.visible().getAsBoolean() && (open || row.widget() == null);
 
 			if (row.widget() != null) {
 				row.widget().visible = visible && y >= area.y() && y + Theme.ROW <= area.bottom();
@@ -237,19 +281,28 @@ final class Inspector {
 
 			if (row.widget() == null) {
 				boolean first = y == top;
-				y += first ? 0 : 14;
+				open = !collapsed.contains(row);
+				y += first ? 0 : 10;
 
 				if (y >= area.y() && y + HEADING <= area.bottom()) {
 					if (!first) {
 						graphics.fill(area.x(), y - 8, area.right(), y - 7, Theme.LINE);
 					}
 
-					Paint.text(graphics, Type.STRONG, Paint.shorten(Type.STRONG, row.heading().get().getString(), area.width()), area.x(), y + 12, Theme.TEXT);
+					Paint.text(graphics, Type.STRONG, Paint.shorten(Type.STRONG, row.heading().get().getString(), area.width() - 24), area.x(), y + 12, Theme.TEXT);
+					Paint.icon(graphics, open ? Icon.DOWN : Icon.COLLAPSED, area.right() - 18, y + 12, Theme.FAINT);
+					headings.put(row, new Area(area.x(), y, area.width(), HEADING));
 				}
 
-				y += HEADING + 6;
+				y += HEADING + (open ? 6 : 0);
 			} else {
 				row.widget().setRectangle(area.width(), Theme.ROW, area.x(), y);
+
+				if (scrollToTitle && row.widget() == title) {
+					scrolled += y + 2 * Theme.ROW > area.bottom() ? y + 4 * Theme.ROW - area.bottom() : Math.min(0, y - area.y());
+					scrollToTitle = false;
+				}
+
 				y += Theme.ROW + 5;
 			}
 		}
@@ -305,8 +358,7 @@ final class Inspector {
 
 	private void number(BooleanSupplier visible, String name, double step, DoubleSupplier value, Change<Shot> change, DoubleFunction<String> format) {
 		add(visible, new NumberField(text(name), value,
-				number -> editor.dragShot(editor.selectedShot(), old -> change.apply(old, number)),
-				editor.workspace()::finishDrag, step, format));
+				number -> editor.dragShots(old -> change.apply(old, number)), editor.workspace()::finishDrag, step, format));
 	}
 
 	private void effect(BooleanSupplier visible, String name, double step, DoubleSupplier value, Change<Effects> change, DoubleFunction<String> format) {
@@ -314,7 +366,12 @@ final class Inspector {
 	}
 
 	private void drag(UnaryOperator<Effects> change) {
-		editor.dragShot(editor.selectedShot(), old -> old.withEffects(change.apply(old.effects())));
+		editor.dragShots(old -> old.withEffects(change.apply(old.effects())));
+	}
+
+	/** Changes the text of one shot, because several rarely say the same. */
+	private void write(UnaryOperator<Text> change) {
+		editor.dragShot(editor.selectedShot(), old -> old.withEffects(old.effects().withText(change.apply(old.effects().text()))));
 	}
 
 	/** Moves everybody by the same time, so that they stay together. */
@@ -348,7 +405,7 @@ final class Inspector {
 
 	private void clock(BooleanSupplier visible, String name, DoubleSupplier value, Change<Shot> change) {
 		add(visible, new NumberField(text(name), value,
-				time -> editor.dragShot(editor.selectedShot(), old -> change.apply(old, Mth.positiveModulo(time, DAY))),
+				time -> editor.dragShots(old -> change.apply(old, Mth.positiveModulo(time, DAY))),
 				editor.workspace()::finishDrag, 50, Inspector::clock).between(0, DAY));
 	}
 
@@ -370,7 +427,7 @@ final class Inspector {
 	}
 
 	private void change(UnaryOperator<Shot> change) {
-		editor.changeShot(editor.selectedShot(), change);
+		editor.changeShots(change);
 	}
 
 	private void chooseTime(Menu menu, String mode, UnaryOperator<Shot> change) {

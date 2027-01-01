@@ -136,6 +136,13 @@ public final class Ffmpeg {
 		return picture;
 	}
 
+	/** Small pictures from a whole video next to each other. */
+	public BufferedImage strip(Path file, double seconds, int pictures, int width, int height) throws IOException, InterruptedException {
+		String filter = String.format(Locale.ROOT, "fps=%.6f:round=up,scale=%d:%d,tile=%dx1", pictures / seconds, width, height, pictures);
+		return ImageIO.read(new ByteArrayInputStream(
+				read(List.of("-i", file.toString(), "-vf", filter, "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "-"))));
+	}
+
 	static String lastLines(String log) {
 		List<String> lines = log.strip().lines().toList();
 		return String.join("\n", lines.subList(Math.max(0, lines.size() - ERROR_LINES), lines.size()));

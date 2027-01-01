@@ -34,7 +34,7 @@ import io.github.wrrfsub.onetake.video.Take;
 
 final class FilmTool extends RecordTool<FilmTool.Input> {
 	record Input(String name, Integer place, List<View> keyframes, Double seconds, String easing, Double time, Double timeEnd,
-			String weather, Boolean showPlayer, String look, String picture, String title, String subtitle, String textStyle, String textPlace, String textColor,
+			String weather, Boolean showPlayer, String look, String picture, String title, String subtitle, String textStyle, String textPlace, String textColor, Double textStart, Double textEnd,
 			Double worldSpeed, Double worldSpeedEnd, Double shake, String transition, String sound, List<Happening> effects, List<Member> cast,
 			Double replayStart, Followed follow, Boolean draft, Boolean force) {
 	}
@@ -133,8 +133,14 @@ final class FilmTool extends RecordTool<FilmTool.Input> {
 				Arguments.choice("sound", input.sound(), Sound.class, Sound.NONE),
 				new Text(Arguments.text("title", input.title()), Arguments.text("subtitle", input.subtitle()),
 						Arguments.choice("text_style", input.textStyle(), Text.Style.class, Text.Style.CLEAN),
-						Arguments.choice("text_place", input.textPlace(), Text.Place.class, Text.Place.AUTO), Arguments.color("text_color", input.textColor())),
+						Arguments.choice("text_place", input.textPlace(), Text.Place.class, Text.Place.AUTO), Arguments.color("text_color", input.textColor()),
+						textTime("text_start", input.textStart(), 0, input.seconds()),
+						textTime("text_end", input.textEnd(), (input.textStart() == null ? 0 : input.textStart()) + Text.MIN_SECONDS, input.seconds())),
 				roles, bursts(input), moment(input), input.follow() == null ? null : input.follow().follow());
+	}
+
+	private static Double textTime(String name, Double value, double earliest, double latest) {
+		return value == null ? null : Double.valueOf(Arguments.number(name, value, earliest, latest));
 	}
 
 	private static Pace pace(Input input) {
